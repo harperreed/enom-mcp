@@ -7,6 +7,9 @@ const SUPPORTED_TLDS = new Set([
   'co', 'io', 'mobi', 'pro', 'tel', 'travel', 'jobs', 'cat', 'asia'
 ]);
 
+// Export as array for easier consumption
+export const SUPPORTED_TLD_LIST = Array.from(SUPPORTED_TLDS);
+
 export interface DomainParts {
   domain: string;
   tld: string;

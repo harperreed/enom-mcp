@@ -6,7 +6,8 @@ import {
   validateTLD,
   normalizeDomainName,
   getDomainParts,
-  isSupportedTLD
+  isSupportedTLD,
+  SUPPORTED_TLD_LIST
 } from '../src/utils/validation';
 
 describe('Domain Validation Utilities', () => {
@@ -64,12 +65,20 @@ describe('Domain Validation Utilities', () => {
 
   describe('TLD Validation', () => {
     test('should validate supported TLDs', () => {
-      const supportedTLDs = ['com', 'net', 'org', 'info', 'biz', 'name'];
-      
-      supportedTLDs.forEach(tld => {
+      // Test all supported TLDs from the actual list
+      SUPPORTED_TLD_LIST.forEach(tld => {
         expect(validateTLD(tld)).toBe(true);
         expect(isSupportedTLD(tld)).toBe(true);
       });
+      
+      // Verify we're testing the expected number of TLDs
+      expect(SUPPORTED_TLD_LIST.length).toBe(20);
+      
+      // Verify key TLDs are included
+      expect(SUPPORTED_TLD_LIST).toContain('com');
+      expect(SUPPORTED_TLD_LIST).toContain('io');
+      expect(SUPPORTED_TLD_LIST).toContain('co');
+      expect(SUPPORTED_TLD_LIST).toContain('us');
     });
 
     test('should reject unsupported TLDs', () => {
