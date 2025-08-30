@@ -9,22 +9,22 @@ async function main() {
     const config = new Config();
     const server = new McpServer();
     
-    console.log('Starting Enom MCP Server...');
-    await server.start();
-    console.log('Server started successfully');
-
     // Handle graceful shutdown
-    process.on('SIGINT', async () => {
-      console.log('Shutting down server...');
+    const shutdown = async () => {
+      console.error('Shutting down server...');
       await server.close();
       process.exit(0);
-    });
+    };
 
-    process.on('SIGTERM', async () => {
-      console.log('Shutting down server...');
-      await server.close();
-      process.exit(0);
-    });
+    process.on('SIGINT', shutdown);
+    process.on('SIGTERM', shutdown);
+
+    console.error('Starting Enom MCP Server...');
+    await server.start();
+    console.error('Server started successfully');
+
+    // Server will now handle stdio communication
+    // The process stays alive through the stdio transport
 
   } catch (error) {
     console.error('Failed to start server:', error);

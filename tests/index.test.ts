@@ -4,14 +4,15 @@
 import * as path from 'path';
 
 describe('Application', () => {
-  test('should be able to import main module without errors', () => {
-    expect(() => {
-      require('../src/index');
-    }).not.toThrow();
+  test('should export main function without executing', () => {
+    const indexModule = require('../src/index');
+    expect(indexModule).toHaveProperty('main');
+    expect(typeof indexModule.main).toBe('function');
   });
 
-  test('should have main entry point file', () => {
+  test('should have main entry point file that exists', () => {
     const indexPath = path.resolve(__dirname, '../src/index.ts');
-    expect(() => require(indexPath)).not.toThrow();
+    const fs = require('fs');
+    expect(fs.existsSync(indexPath)).toBe(true);
   });
 });

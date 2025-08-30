@@ -1,8 +1,8 @@
 // ABOUTME: Core MCP server implementation using the MCP SDK
 // ABOUTME: Handles server initialization, startup, and protocol communication
 
-import { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { Server } from '@modelcontextprotocol/sdk/server/index';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio';
 
 export class McpServer {
   private server: Server;
@@ -23,8 +23,8 @@ export class McpServer {
   }
 
   async start(): Promise<void> {
-    // Basic server start - minimal implementation
-    return Promise.resolve();
+    this.transport = new StdioServerTransport();
+    await this.server.connect(this.transport);
   }
 
   getCapabilities(): any {
@@ -36,8 +36,7 @@ export class McpServer {
   async close(): Promise<void> {
     // Graceful shutdown
     if (this.transport) {
-      this.transport.close();
+      await this.transport.close();
     }
-    return Promise.resolve();
   }
 }
