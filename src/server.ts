@@ -1,17 +1,28 @@
 // ABOUTME: Core MCP server implementation using the MCP SDK
-// ABOUTME: Handles server initialization, startup, and protocol communication
+// ABOUTME: Handles server initialization, tool registration, and protocol communication
 
 import { Server } from '@modelcontextprotocol/sdk/server';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { Config } from './config';
+import { EnomClient } from './api/client';
+import { CheckDomainTool } from './tools/checkDomain';
+import { DomainInfoTool } from './tools/domainInfo';
 
 export class McpServer {
   private server: Server;
   private transport: StdioServerTransport | null = null;
   private config: Config;
+  private enomClient: EnomClient;
+  private checkDomainTool: CheckDomainTool;
+  private domainInfoTool: DomainInfoTool;
+  private serverRunning: boolean = false;
 
   constructor(config?: Config) {
     this.config = config || new Config();
+    this.enomClient = new EnomClient(this.config);
+    this.checkDomainTool = new CheckDomainTool(this.enomClient);
+    this.domainInfoTool = new DomainInfoTool(this.enomClient);
     
     this.server = new Server(
       {
@@ -24,27 +35,115 @@ export class McpServer {
         },
       }
     );
+
+    this.setupToolHandlers();
+  }
+
+  private setupToolHandlers(): void {
+    // Handle tool listing requests
+    this.server.setRequestHandler(ListToolsRequestSchema, async () => {
+      return {
+        tools: [
+          this.checkDomainTool.getDefinition(),
+          this.domainInfoTool.getDefinition()
+        ]
+      };
+    });
+
+    // Handle tool execution requests
+    this.server.setRequestHandler(CallToolRequestSchema, async (request) => {
+      const { name, arguments: args } = request.params;
+
+      switch (name) {
+        case 'check_domain':
+          const checkResult = await this.checkDomainTool.execute(args || {});
+          return {
+            content: [{
+              type: 'text',
+              text: JSON.stringify(checkResult, null, 2)
+            }]
+          };
+
+        case 'get_domain_info':
+          const infoResult = await this.domainInfoTool.execute(args || {});
+          return {
+            content: [{
+              type: 'text',
+              text: JSON.stringify(infoResult, null, 2)
+            }]
+          };
+
+        default:
+          throw new Error(`Tool not found: ${name}`);
+      }
+    });
   }
 
   async start(): Promise<void> {
+    if (this.serverRunning) {
+      throw new Error('Server is already running');
+    }
+
     this.transport = new StdioServerTransport();
     await this.server.connect(this.transport);
-  }
-
-  getCapabilities(): any {
-    return {
-      tools: {},
-    };
+    this.serverRunning = true;
   }
 
   async close(): Promise<void> {
-    // Graceful shutdown
     if (this.transport) {
       await this.transport.close();
+      this.transport = null;
     }
+    this.serverRunning = false;
+  }
+
+  isRunning(): boolean {
+    return this.serverRunning;
   }
 
   getConfig(): Config {
     return this.config;
+  }
+
+  // Methods for testing
+  getRegisteredTools(): Array<{ name: string; description: string; inputSchema: any }> {
+    return [
+      this.checkDomainTool.getDefinition(),
+      this.domainInfoTool.getDefinition()
+    ];
+  }
+
+  async handleListTools(): Promise<{ tools: Array<{ name: string; description: string }> }> {
+    return {
+      tools: [
+        this.checkDomainTool.getDefinition(),
+        this.domainInfoTool.getDefinition()
+      ]
+    };
+  }
+
+  async handleCallTool(name: string, args: any): Promise<{ content: Array<{ type: string; text: string }> }> {
+    switch (name) {
+      case 'check_domain':
+        const checkResult = await this.checkDomainTool.execute(args || {});
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify(checkResult, null, 2)
+          }]
+        };
+
+      case 'get_domain_info':
+        const infoResult = await this.domainInfoTool.execute(args || {});
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify(infoResult, null, 2)
+          }]
+        };
+
+      default:
+        throw new Error(`Tool not found: ${name}`);
+    }
   }
 }

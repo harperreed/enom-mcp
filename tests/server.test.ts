@@ -3,6 +3,11 @@
 
 import { McpServer } from '../src/server';
 import { Config } from '../src/config';
+import { EnomClient } from '../src/api/client';
+
+// Mock dependencies
+jest.mock('../src/api/client');
+jest.mock('@modelcontextprotocol/sdk/server/stdio');
 
 describe('MCP Server', () => {
   let server: McpServer;
@@ -37,14 +42,28 @@ describe('MCP Server', () => {
     await expect(server.start()).resolves.not.toThrow();
   });
 
-  test('should respond to MCP protocol handshake', async () => {
+  test('should register tools correctly', async () => {
     server = new McpServer();
     await server.start();
     
-    // Basic MCP protocol test
-    const capabilities = server.getCapabilities();
-    expect(capabilities).toBeDefined();
-    expect(capabilities).toHaveProperty('tools');
+    // Test tool registration
+    const tools = server.getRegisteredTools();
+    expect(tools).toBeDefined();
+    expect(tools).toHaveLength(2);
+    
+    // Check for check_domain tool
+    const checkDomainTool = tools.find(tool => tool.name === 'check_domain');
+    expect(checkDomainTool).toMatchObject({
+      name: 'check_domain',
+      description: 'Check domain availability and get pricing information'
+    });
+    
+    // Check for get_domain_info tool
+    const domainInfoTool = tools.find(tool => tool.name === 'get_domain_info');
+    expect(domainInfoTool).toMatchObject({
+      name: 'get_domain_info',
+      description: 'Get detailed information about a domain including status, dates, and configuration'
+    });
   });
 
   test('should exit gracefully', async () => {

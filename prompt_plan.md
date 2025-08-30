@@ -296,7 +296,7 @@ Requirements:
 Extend the existing server to use this configuration system.
 ```
 
-### Prompt 3: Enom API Client Foundation
+### Prompt 3: Enom API Client Foundation ✅ COMPLETED
 
 ```
 Continue building the MCP server by implementing the core Enom API client with TDD:
@@ -333,7 +333,7 @@ Requirements:
 Create comprehensive tests that cover both success and failure scenarios. The client should work with Enom's test environment initially.
 ```
 
-### Prompt 4: First MCP Tool - Domain Check
+### Prompt 4: First MCP Tool - Domain Check ✅ COMPLETED
 
 ```
 Build the first complete MCP tool for domain availability checking, following TDD:
