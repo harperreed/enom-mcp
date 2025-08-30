@@ -2,11 +2,25 @@
 // ABOUTME: Tests server initialization, startup, and graceful shutdown
 
 import { McpServer } from '../src/server';
+import { Config } from '../src/config';
 
 describe('MCP Server', () => {
   let server: McpServer;
+  let originalEnv: NodeJS.ProcessEnv;
+
+  beforeEach(() => {
+    // Save original environment
+    originalEnv = { ...process.env };
+    // Set up test environment
+    process.env.ENOM_UID = 'testuser';
+    process.env.ENOM_PW = 'testpass';
+    process.env.ENOM_API_URL = 'https://resellertest.enom.com/interface.asp';
+  });
 
   afterEach(async () => {
+    // Restore original environment
+    process.env = originalEnv;
+    
     if (server) {
       await server.close();
     }

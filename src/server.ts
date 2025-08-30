@@ -1,17 +1,21 @@
 // ABOUTME: Core MCP server implementation using the MCP SDK
 // ABOUTME: Handles server initialization, startup, and protocol communication
 
-import { Server } from '@modelcontextprotocol/sdk/server/index';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio';
+import { Server } from '@modelcontextprotocol/sdk/server';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { Config } from './config';
 
 export class McpServer {
   private server: Server;
   private transport: StdioServerTransport | null = null;
+  private config: Config;
 
-  constructor() {
+  constructor(config?: Config) {
+    this.config = config || new Config();
+    
     this.server = new Server(
       {
-        name: 'enom-mcp',
+        name: this.config.getServerName(),
         version: '1.0.0',
       },
       {
@@ -38,5 +42,9 @@ export class McpServer {
     if (this.transport) {
       await this.transport.close();
     }
+  }
+
+  getConfig(): Config {
+    return this.config;
   }
 }
