@@ -9,6 +9,7 @@ import { EnomClient } from './api/client';
 import { CheckDomainTool } from './tools/checkDomain';
 import { DomainInfoTool } from './tools/domainInfo';
 import { RegisterDomainTool } from './tools/registerDomain';
+import { ListDomainsTool } from './tools/listDomains';
 
 export class McpServer {
   private server: Server;
@@ -18,6 +19,7 @@ export class McpServer {
   private checkDomainTool: CheckDomainTool;
   private domainInfoTool: DomainInfoTool;
   private registerDomainTool: RegisterDomainTool;
+  private listDomainsTool: ListDomainsTool;
   private serverRunning: boolean = false;
 
   constructor(config?: Config) {
@@ -26,6 +28,7 @@ export class McpServer {
     this.checkDomainTool = new CheckDomainTool(this.enomClient);
     this.domainInfoTool = new DomainInfoTool(this.enomClient);
     this.registerDomainTool = new RegisterDomainTool(this.enomClient);
+    this.listDomainsTool = new ListDomainsTool(this.enomClient);
     
     this.server = new Server(
       {
@@ -49,7 +52,8 @@ export class McpServer {
         tools: [
           this.checkDomainTool.getDefinition(),
           this.domainInfoTool.getDefinition(),
-          this.registerDomainTool.getDefinition()
+          this.registerDomainTool.getDefinition(),
+          this.listDomainsTool.getDefinition()
         ]
       };
     });
@@ -83,6 +87,15 @@ export class McpServer {
             content: [{
               type: 'text',
               text: JSON.stringify(registerResult, null, 2)
+            }]
+          };
+
+        case 'list_domains':
+          const listResult = await this.listDomainsTool.execute(args || {});
+          return {
+            content: [{
+              type: 'text',
+              text: JSON.stringify(listResult, null, 2)
             }]
           };
 
@@ -123,7 +136,8 @@ export class McpServer {
     return [
       this.checkDomainTool.getDefinition(),
       this.domainInfoTool.getDefinition(),
-      this.registerDomainTool.getDefinition()
+      this.registerDomainTool.getDefinition(),
+      this.listDomainsTool.getDefinition()
     ];
   }
 
@@ -132,7 +146,8 @@ export class McpServer {
       tools: [
         this.checkDomainTool.getDefinition(),
         this.domainInfoTool.getDefinition(),
-        this.registerDomainTool.getDefinition()
+        this.registerDomainTool.getDefinition(),
+        this.listDomainsTool.getDefinition()
       ]
     };
   }
@@ -163,6 +178,15 @@ export class McpServer {
           content: [{
             type: 'text',
             text: JSON.stringify(registerResult, null, 2)
+          }]
+        };
+
+      case 'list_domains':
+        const listResult = await this.listDomainsTool.execute(args || {});
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify(listResult, null, 2)
           }]
         };
 
