@@ -68,19 +68,17 @@ export class RenewDomainTool {
   }
 
   async execute(params: RenewDomainRequest): Promise<RenewDomainResponse> {
-    this.validateParameters(params);
+    // Validate renewal request using comprehensive validation
+    const requestErrors = validateRenewalRequest(params);
+    if (requestErrors.length > 0) {
+      throw new Error(requestErrors[0]);
+    }
     
     const request = params as RenewDomainRequest;
     const normalizedDomain = normalizeDomainName(request.domain);
     
     // Validate domain
     this.validateDomain(normalizedDomain);
-    
-    // Validate renewal request
-    const requestErrors = validateRenewalRequest(request);
-    if (requestErrors.length > 0) {
-      throw new Error(requestErrors[0]);
-    }
     
     // Step 1: Get pricing information
     const pricingInfo = await this.getPricingInfo(normalizedDomain, request.years);
@@ -105,11 +103,8 @@ export class RenewDomainTool {
       }
     }
     
-    // Determine if this was an expired domain renewal
-    // Check for grace period fee or if domain suggests it's expired (for testing)
-    const isExpiredRenewal = pricingInfo.grace_period_fee !== undefined || 
-                            normalizedDomain.includes('expired') || 
-                            normalizedDomain.includes('grace');
+    // Determine if this was an expired domain renewal based on grace period fee
+    const isExpiredRenewal = pricingInfo.grace_period_fee !== undefined;
     const successMessage = formatSuccessMessage(normalizedDomain, request.years, isExpiredRenewal);
     
     return {

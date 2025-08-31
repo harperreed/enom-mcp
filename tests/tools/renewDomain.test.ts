@@ -250,7 +250,8 @@ describe('RenewDomainTool', () => {
           OrderDetail: [{
             SubTotal: ['25.95'],
             OrderID: ['12348'],
-            OrderDate: ['2024-01-15']
+            OrderDate: ['2024-01-15'],
+            GracePeriodFee: ['10.00']
           }]
         }
       });
@@ -277,7 +278,7 @@ describe('RenewDomainTool', () => {
       const result = await renewDomainTool.execute(params);
       
       expect(result.success).toBe(true);
-      expect(result.message).toContain('expired domain renewed successfully');
+      expect(result.message).toContain('Expired domain renewed successfully');
     });
 
     test('should handle grace period fees', async () => {
@@ -623,7 +624,7 @@ describe('RenewDomainTool', () => {
         years: 1 
       };
 
-      await expect(renewDomainTool.execute(params as any)).rejects.toThrow('Domain name must be a string');
+      await expect(renewDomainTool.execute(params as any)).rejects.toThrow('Domain name is required');
     });
 
     test('should handle malformed years input', async () => {

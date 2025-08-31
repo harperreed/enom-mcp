@@ -1,6 +1,8 @@
 // ABOUTME: Domain renewal validation utilities for renewal periods and pricing
 // ABOUTME: Handles renewal parameter validation, pricing confirmation, and auto-renewal settings
 
+import { validateEnomApiResponse, parseEnomApiErrors } from './renewalValidationShared';
+
 export interface RenewDomainRequest {
   domain: string;
   years: number;
@@ -26,18 +28,25 @@ export interface PricingInfo {
 // Renewal constraints
 const MIN_RENEWAL_YEARS = 1;
 const MAX_RENEWAL_YEARS = 10;
+const GRACE_PERIOD_DAYS = 30;
+const REDEMPTION_PERIOD_DAYS = 30;
 
 export function validateRenewalRequest(request: RenewDomainRequest): string[] {
   const errors: string[] = [];
 
-  // Validate domain
-  if (!request.domain) {
+  // Validate domain existence and type first
+  if (request.domain === undefined || request.domain === null) {
     errors.push('Domain name is required');
     return errors; // Early return if no domain
   }
 
   if (typeof request.domain !== 'string') {
     errors.push('Domain name must be a string');
+    return errors; // Early return if wrong type
+  }
+
+  if (!request.domain.trim()) {
+    errors.push('Domain name is required');
   }
 
   // Validate years
@@ -103,38 +112,11 @@ export function buildEnomAutoRenewalRequest(domain: string, enable: boolean): Re
 }
 
 export function parsePricingResponse(response: any): PricingInfo {
-  if (!response || !response['interface-response']) {
-    throw new Error('Invalid response format from Enom API');
-  }
+  // Use shared validation to check for API errors
+  validateEnomApiResponse(response, 'pricing lookup');
 
   const interfaceResponse = response['interface-response'];
-
-  // Check for API errors first
-  const errCount = interfaceResponse['ErrCount'];
-  if (errCount && Array.isArray(errCount) && errCount.length > 0) {
-    const errCountNum = parseInt(errCount[0], 10);
-    if (!isNaN(errCountNum) && errCountNum > 0) {
-      // Collect all error messages
-      const errorMessages: string[] = [];
-      const errors = interfaceResponse['errors'];
-      
-      if (errors && typeof errors === 'object') {
-        for (let i = 1; i <= errCountNum; i++) {
-          const errKey = `Err${i}`;
-          if (errors[errKey] && Array.isArray(errors[errKey]) && errors[errKey].length > 0) {
-            errorMessages.push(errors[errKey][0]);
-          }
-        }
-      }
-      
-      const combinedMessage = errorMessages.length > 0 
-        ? errorMessages.join('; ') 
-        : 'Unknown API error';
-      
-      throw new Error(`Enom API error: ${combinedMessage}`);
-    }
-  }
-
+  
   // Extract pricing data
   const orderDetail = interfaceResponse['OrderDetail'];
   if (!orderDetail || !Array.isArray(orderDetail) || orderDetail.length === 0) {
@@ -166,42 +148,20 @@ export function parsePricingResponse(response: any): PricingInfo {
 }
 
 export function parseRenewalResponse(response: any): { order_id: string; expiration_date?: string } {
-  if (!response || !response['interface-response']) {
-    throw new Error('Invalid response format from Enom API');
-  }
+  // Use shared validation to check for API errors
+  validateEnomApiResponse(response, 'domain renewal');
 
   const interfaceResponse = response['interface-response'];
-
-  // Check for API errors
-  const errCount = interfaceResponse['ErrCount'];
-  if (errCount && Array.isArray(errCount) && errCount.length > 0) {
-    const errCountNum = parseInt(errCount[0], 10);
-    if (!isNaN(errCountNum) && errCountNum > 0) {
-      // Collect all error messages
-      const errorMessages: string[] = [];
-      const errors = interfaceResponse['errors'];
-      
-      if (errors && typeof errors === 'object') {
-        for (let i = 1; i <= errCountNum; i++) {
-          const errKey = `Err${i}`;
-          if (errors[errKey] && Array.isArray(errors[errKey]) && errors[errKey].length > 0) {
-            errorMessages.push(errors[errKey][0]);
-          }
-        }
-      }
-      
-      const combinedMessage = errorMessages.length > 0 
-        ? errorMessages.join('; ') 
-        : 'Unknown API error';
-      
-      throw new Error(`Enom API error: ${combinedMessage}`);
-    }
-  }
 
   // Extract order ID
   const orderId = interfaceResponse['OrderID'];
   if (!orderId || !Array.isArray(orderId) || orderId.length === 0) {
     throw new Error('No order ID found in renewal response');
+  }
+
+  // Validate order ID is a valid string
+  if (typeof orderId[0] !== 'string' || !orderId[0].trim()) {
+    throw new Error('Invalid order ID format in renewal response');
   }
 
   const result = {
@@ -222,37 +182,8 @@ export function parseRenewalResponse(response: any): { order_id: string; expirat
 }
 
 export function validateApiResponse(response: any): void {
-  if (!response || !response['interface-response']) {
-    throw new Error('Invalid response format from Enom API');
-  }
-
-  const interfaceResponse = response['interface-response'];
-  
-  // Check for API errors
-  const errCount = interfaceResponse['ErrCount'];
-  if (errCount && Array.isArray(errCount) && errCount.length > 0) {
-    const errCountNum = parseInt(errCount[0], 10);
-    if (!isNaN(errCountNum) && errCountNum > 0) {
-      // Collect all error messages
-      const errorMessages: string[] = [];
-      const errors = interfaceResponse['errors'];
-      
-      if (errors && typeof errors === 'object') {
-        for (let i = 1; i <= errCountNum; i++) {
-          const errKey = `Err${i}`;
-          if (errors[errKey] && Array.isArray(errors[errKey]) && errors[errKey].length > 0) {
-            errorMessages.push(errors[errKey][0]);
-          }
-        }
-      }
-      
-      const combinedMessage = errorMessages.length > 0 
-        ? errorMessages.join('; ') 
-        : 'Unknown API error';
-      
-      throw new Error(`Enom API error: ${combinedMessage}`);
-    }
-  }
+  // Use shared validation function
+  validateEnomApiResponse(response);
 }
 
 export function formatPricingMessage(pricing: PricingInfo, years: number): string {
@@ -268,8 +199,11 @@ export function formatPricingMessage(pricing: PricingInfo, years: number): strin
 }
 
 export function formatSuccessMessage(domain: string, years: number, isExpired: boolean = false): string {
-  const renewedText = isExpired ? 'expired domain renewed' : 'renewed';
-  return `Domain ${renewedText} successfully for ${years} year${years === 1 ? '' : 's'}`;
+  if (isExpired) {
+    return `Expired domain renewed successfully for ${years} year${years === 1 ? '' : 's'}`;
+  } else {
+    return `Domain renewed successfully for ${years} year${years === 1 ? '' : 's'}`;
+  }
 }
 
 export function formatAutoRenewalMessage(enabled: boolean): string {
@@ -285,7 +219,7 @@ export function calculateNewExpirationDate(currentExpiration: Date, years: numbe
 export function isInGracePeriod(expirationDate: Date): boolean {
   const now = new Date();
   const gracePeriodEnd = new Date(expirationDate);
-  gracePeriodEnd.setDate(gracePeriodEnd.getDate() + 30); // 30 day grace period
+  gracePeriodEnd.setDate(gracePeriodEnd.getDate() + GRACE_PERIOD_DAYS);
   
   return now > expirationDate && now <= gracePeriodEnd;
 }
@@ -293,10 +227,10 @@ export function isInGracePeriod(expirationDate: Date): boolean {
 export function isInRedemptionPeriod(expirationDate: Date): boolean {
   const now = new Date();
   const gracePeriodEnd = new Date(expirationDate);
-  gracePeriodEnd.setDate(gracePeriodEnd.getDate() + 30); // 30 day grace period
+  gracePeriodEnd.setDate(gracePeriodEnd.getDate() + GRACE_PERIOD_DAYS);
   
   const redemptionEnd = new Date(gracePeriodEnd);
-  redemptionEnd.setDate(redemptionEnd.getDate() + 30); // Additional 30 days for redemption
+  redemptionEnd.setDate(redemptionEnd.getDate() + REDEMPTION_PERIOD_DAYS);
   
   return now > gracePeriodEnd && now <= redemptionEnd;
 }

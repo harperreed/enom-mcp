@@ -92,6 +92,13 @@ describe('MCP Server', () => {
       name: 'update_nameservers',
       description: 'Update nameservers for a domain with validation and rollback support'
     });
+
+    // Check for renew_domain tool
+    const renewDomainTool = tools.find(tool => tool.name === 'renew_domain');
+    expect(renewDomainTool).toMatchObject({
+      name: 'renew_domain',
+      description: 'Renew a domain registration with pricing confirmation and auto-renewal management'
+    });
   });
 
   test('should exit gracefully', async () => {
