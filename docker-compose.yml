@@ -57,8 +57,8 @@ services:
     environment:
       - NODE_ENV=test
       - LOG_LEVEL=error
-      - ENOM_UID=testuser
-      - ENOM_PW=testpass123
+      - ENOM_UID=${TEST_ENOM_UID:-testuser}
+      - ENOM_PW=${TEST_ENOM_PW:-testpass123}
       - ENOM_API_URL=https://resellertest.enom.com/interface.asp
     volumes:
       - ./src:/app/src:ro

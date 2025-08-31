@@ -46,9 +46,9 @@ RUN chown -R mcp:nodejs /app
 # Switch to non-root user
 USER mcp
 
-# Health check
+# Health check using proper command
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD node -e "console.log('Health check passed')" || exit 1
+    CMD ["node", "--version"] || exit 1
 
 # Environment variables
 ENV NODE_ENV=production

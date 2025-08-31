@@ -291,7 +291,7 @@ export class HealthChecker {
     try {
       const startTime = Date.now();
       
-      let timeoutHandle: NodeJS.Timeout;
+      let timeoutHandle: NodeJS.Timeout | undefined;
       const timeoutPromise = new Promise((_, reject) => {
         timeoutHandle = setTimeout(() => reject(new Error('API connectivity check timeout')), timeout);
       });
@@ -303,7 +303,7 @@ export class HealthChecker {
       const response = await Promise.race([apiCall, timeoutPromise]);
       
       // Clear timeout if API call completed first
-      clearTimeout(timeoutHandle!);
+      if (timeoutHandle) clearTimeout(timeoutHandle);
       const responseTime = Date.now() - startTime;
 
       // Check if response indicates success

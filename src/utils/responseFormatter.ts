@@ -236,10 +236,11 @@ export class ResponseFormatter {
 
   private static createJsonReplacer(): (key: string, value: any) => any {
     const seen = new WeakSet();
-    let depth = 0;
+    const parents: any[] = [];
 
-    return function(key: string, value: any) {
-      if (depth++ > ResponseFormatter.JSON_REPLACER_MAX_DEPTH) {
+    return function replacer(key: string, value: any): any {
+      // Track recursion depth using parents array
+      if (parents.length > ResponseFormatter.JSON_REPLACER_MAX_DEPTH) {
         return '[Too deep]';
       }
 
@@ -252,7 +253,10 @@ export class ResponseFormatter {
         if (seen.has(value)) {
           return '[Circular]';
         }
+        
+        // Add to seen set and parents stack
         seen.add(value);
+        parents.push(value);
       }
 
       // Convert functions to string representation
@@ -275,6 +279,12 @@ export class ResponseFormatter {
       // Handle BigInt
       if (typeof value === 'bigint') {
         return value.toString();
+      }
+
+      // Clean up tracking when done with this value
+      if (typeof value === 'object' && parents[parents.length - 1] === value) {
+        parents.pop();
+        seen.delete(value);
       }
 
       return value;

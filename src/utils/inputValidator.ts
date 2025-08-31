@@ -413,19 +413,29 @@ export class InputValidator {
     return { errors, warnings };
   }
 
-  private static getObjectDepth(obj: any, depth: number = 0): number {
+  private static getObjectDepth(obj: any, depth: number = 0, visited: WeakSet<object> = new WeakSet()): number {
     if (depth > 10) return depth; // Prevent stack overflow
     
     if (obj === null || typeof obj !== 'object') {
       return depth;
     }
 
-    if (Array.isArray(obj)) {
-      return Math.max(depth, ...obj.map(item => this.getObjectDepth(item, depth + 1)));
+    // Check for circular references
+    if (visited.has(obj)) {
+      return depth; // Don't recurse into circular references
     }
+    visited.add(obj);
 
-    const depths = Object.values(obj).map(value => this.getObjectDepth(value, depth + 1));
-    return Math.max(depth, ...depths);
+    try {
+      if (Array.isArray(obj)) {
+        return Math.max(depth, ...obj.map(item => this.getObjectDepth(item, depth + 1, visited)));
+      }
+
+      const depths = Object.values(obj).map(value => this.getObjectDepth(value, depth + 1, visited));
+      return Math.max(depth, ...depths);
+    } finally {
+      visited.delete(obj); // Clean up to allow reuse in other branches
+    }
   }
 
   private static estimateInputSize(input: any): number {

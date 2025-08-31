@@ -71,7 +71,7 @@ export function sanitizeInput(input: string, maxLength: number = 255): string {
 
   return input
     .replace(/[<>\"'&]/g, '') // Remove potentially dangerous characters
-    .replace(/\x00-\x1F\x7F-\x9F/g, '') // Remove control characters
+    .replace(/[\x00-\x1F\x7F-\x9F]/g, '') // Remove control characters
     .trim()
     .substring(0, maxLength);
 }
