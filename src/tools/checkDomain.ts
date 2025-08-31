@@ -3,6 +3,7 @@
 
 import { EnomClient } from '../api/client';
 import { validateDomainName, normalizeDomainName, getDomainParts, isSupportedTLD, SUPPORTED_TLD_LIST } from '../utils/validation';
+import { SystemErrors } from '../utils/errors';
 
 export interface CheckDomainRequest {
   domain: string;
@@ -167,7 +168,7 @@ export class CheckDomainTool {
         const errorMessage = interfaceResponse['errors'] && interfaceResponse['errors']['Err1'] 
           ? interfaceResponse['errors']['Err1'][0] 
           : 'Unknown API error';
-        throw new Error(`Enom API error: ${errorMessage}`);
+        throw SystemErrors.apiError(errorMessage, 'check_domain');
       }
     }
     

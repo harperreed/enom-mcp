@@ -284,10 +284,20 @@ export class ManageDnsTool {
             throw new Error(`Invalid batch action: ${record.action}`);
         }
         
+        // Extract the actual DNS record from the result
+        let dnsRecord: DnsRecord;
+        if (Array.isArray(result.record)) {
+          // If it's an array, take the first element
+          dnsRecord = result.record[0] as DnsRecord;
+        } else {
+          // If it's not an array, use it directly
+          dnsRecord = result.record as DnsRecord;
+        }
+        
         results.push({
           success: result.success,
           action: result.action,
-          record: Array.isArray(result.record) ? result.record[0] : result.record as DnsRecord,
+          record: dnsRecord,
           message: result.message
         });
       } catch (error) {

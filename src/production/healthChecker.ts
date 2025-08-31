@@ -186,8 +186,7 @@ export class HealthChecker {
 
     try {
       const startTime = Date.now();
-      await this.enumClient.makeRequest({
-        command: 'Check',
+      await this.enumClient.makeRequest('Check', {
         domain: 'test.com'
       });
       apiResponseTime = Date.now() - startTime;
@@ -297,8 +296,7 @@ export class HealthChecker {
         timeoutHandle = setTimeout(() => reject(new Error('API connectivity check timeout')), timeout);
       });
 
-      const apiCall = this.enumClient.makeRequest({
-        command: 'Check',
+      const apiCall = this.enumClient.makeRequest('Check', {
         domain: 'test.com'
       });
 

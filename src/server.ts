@@ -17,6 +17,10 @@ import { PerformanceMonitor } from './production/performanceMonitor';
 import { RateLimiter } from './production/rateLimiter';
 import { RequestQueue } from './production/requestQueue';
 import { HealthChecker } from './production/healthChecker';
+import { validateToolInput } from './utils/inputValidator';
+import { EnomMcpError, standardizeError, ErrorCode } from './utils/errors';
+import { logger } from './utils/logger';
+import { ResponseFormatter } from './utils/responseFormatter';
 
 export class McpServer {
   private server: Server;
@@ -230,72 +234,77 @@ export class McpServer {
   }
 
   private async executeToolDirectly(name: string, args: any): Promise<{ content: Array<{ type: string; text: string }> }> {
+    // Enhanced input validation and sanitization
+    const requestId = `${name}-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
+    const startTime = Date.now();
+    
+    logger.logRequest(name, 'execute', args, requestId);
+    
+    const validationResult = validateToolInput(args, name, 'execute', requestId);
+    if (!validationResult.valid) {
+      const error = new EnomMcpError(
+        ErrorCode.INVALID_PARAMETERS,
+        validationResult.errors[0] || 'Invalid input parameters',
+        { errors: validationResult.errors, warnings: validationResult.warnings },
+        name
+      );
+      logger.errorFromException(error, { tool: name, requestId });
+      return ResponseFormatter.error(error, 'INVALID_PARAMETERS', name, 'execute', requestId);
+    }
+    
+    // Use sanitized input
+    const sanitizedArgs = validationResult.sanitized || args;
+    
+    logger.debug('Input validation passed, executing tool', {
+      tool: name,
+      requestId,
+      data: { warningCount: validationResult.warnings.length }
+    });
+
+    try {
     switch (name) {
       case 'check_domain':
-        const checkResult = await this.checkDomainTool.execute(args);
-        return {
-          content: [{
-            type: 'text',
-            text: JSON.stringify(checkResult, null, 2)
-          }]
-        };
+        const checkResult = await this.checkDomainTool.execute(sanitizedArgs);
+        return ResponseFormatter.success(checkResult, name, 'execute', requestId, startTime);
 
       case 'get_domain_info':
-        const infoResult = await this.domainInfoTool.execute(args);
-        return {
-          content: [{
-            type: 'text',
-            text: JSON.stringify(infoResult, null, 2)
-          }]
-        };
+        const infoResult = await this.domainInfoTool.execute(sanitizedArgs);
+        return ResponseFormatter.success(infoResult, name, 'execute', requestId, startTime);
 
       case 'register_domain':
-        const registerResult = await this.registerDomainTool.execute(args);
-        return {
-          content: [{
-            type: 'text',
-            text: JSON.stringify(registerResult, null, 2)
-          }]
-        };
+        const registerResult = await this.registerDomainTool.execute(sanitizedArgs);
+        return ResponseFormatter.success(registerResult, name, 'execute', requestId, startTime);
 
       case 'list_domains':
-        const listResult = await this.listDomainsTool.execute(args);
-        return {
-          content: [{
-            type: 'text',
-            text: JSON.stringify(listResult, null, 2)
-          }]
-        };
+        const listResult = await this.listDomainsTool.execute(sanitizedArgs);
+        return ResponseFormatter.success(listResult, name, 'execute', requestId, startTime);
 
       case 'manage_dns':
-        const dnsResult = await this.manageDnsTool.execute(args);
-        return {
-          content: [{
-            type: 'text',
-            text: JSON.stringify(dnsResult, null, 2)
-          }]
-        };
+        const dnsResult = await this.manageDnsTool.execute(sanitizedArgs);
+        return ResponseFormatter.success(dnsResult, name, 'execute', requestId, startTime);
 
       case 'update_nameservers':
-        const nameserversResult = await this.updateNameserversTool.execute(args);
-        return {
-          content: [{
-            type: 'text',
-            text: JSON.stringify(nameserversResult, null, 2)
-          }]
-        };
+        const nameserversResult = await this.updateNameserversTool.execute(sanitizedArgs);
+        return ResponseFormatter.success(nameserversResult, name, 'execute', requestId, startTime);
 
       case 'renew_domain':
-        const renewResult = await this.renewDomainTool.execute(args);
-        return {
-          content: [{
-            type: 'text',
-            text: JSON.stringify(renewResult, null, 2)
-          }]
-        };
+        const renewResult = await this.renewDomainTool.execute(sanitizedArgs);
+        return ResponseFormatter.success(renewResult, name, 'execute', requestId, startTime);
 
       default:
-        throw new Error(`Tool not found: ${name}`);
+        const unknownToolError = new EnomMcpError(
+          ErrorCode.INVALID_PARAMETERS,
+          `Tool not found: ${name}`,
+          { availableTools: ['check_domain', 'get_domain_info', 'register_domain', 'list_domains', 'manage_dns', 'update_nameservers', 'renew_domain'] },
+          name
+        );
+        logger.errorFromException(unknownToolError, { tool: name, requestId });
+        return ResponseFormatter.error(unknownToolError, 'TOOL_NOT_FOUND', name, 'execute', requestId);
+    }
+    } catch (error) {
+      const standardizedError = standardizeError(error, name);
+      logger.errorFromException(standardizedError, { tool: name, requestId });
+      return ResponseFormatter.error(standardizedError, standardizedError.code || 'INTERNAL_ERROR', name, 'execute', requestId);
     }
   }
 

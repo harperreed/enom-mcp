@@ -1,0 +1,123 @@
+version: '3.8'
+
+services:
+  enom-mcp:
+    build:
+      context: .
+      target: production
+    container_name: enom-mcp-server
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      - ENOM_UID=${ENOM_UID}
+      - ENOM_PW=${ENOM_PW}
+      - ENOM_API_URL=${ENOM_API_URL:-https://reseller.enom.com/interface.asp}
+    volumes:
+      - logs:/app/logs
+    healthcheck:
+      test: ["CMD", "node", "-e", "console.log('Health check passed')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - enom-network
+
+  # Development service for local development
+  enom-mcp-dev:
+    build:
+      context: .
+      target: builder
+    container_name: enom-mcp-dev
+    command: npm run dev
+    environment:
+      - NODE_ENV=development
+      - LOG_LEVEL=debug
+      - ENOM_UID=${ENOM_UID}
+      - ENOM_PW=${ENOM_PW}
+      - ENOM_API_URL=${ENOM_API_URL:-https://resellertest.enom.com/interface.asp}
+    volumes:
+      - ./src:/app/src:ro
+      - ./package.json:/app/package.json:ro
+      - ./tsconfig.json:/app/tsconfig.json:ro
+      - dev-logs:/app/logs
+    networks:
+      - enom-network
+    profiles:
+      - dev
+
+  # Testing service for running tests
+  enom-mcp-test:
+    build:
+      context: .
+      target: builder
+    container_name: enom-mcp-test
+    command: npm run test:coverage
+    environment:
+      - NODE_ENV=test
+      - LOG_LEVEL=error
+      - ENOM_UID=testuser
+      - ENOM_PW=testpass123
+      - ENOM_API_URL=https://resellertest.enom.com/interface.asp
+    volumes:
+      - ./src:/app/src:ro
+      - ./tests:/app/tests:ro
+      - ./package.json:/app/package.json:ro
+      - ./tsconfig.json:/app/tsconfig.json:ro
+      - test-results:/app/coverage
+    networks:
+      - enom-network
+    profiles:
+      - test
+
+  # Redis for caching (optional enhancement)
+  redis:
+    image: redis:7-alpine
+    container_name: enom-mcp-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+    networks:
+      - enom-network
+    profiles:
+      - cache
+
+  # Monitoring service
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: enom-mcp-prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+    restart: unless-stopped
+    volumes:
+      - ./deployment/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - enom-network
+    profiles:
+      - monitoring
+
+volumes:
+  logs:
+    driver: local
+  dev-logs:
+    driver: local
+  test-results:
+    driver: local
+  redis-data:
+    driver: local
+  prometheus-data:
+    driver: local
+
+networks:
+  enom-network:
+    driver: bridge

@@ -98,6 +98,7 @@ export class ListDomainsTool {
       domains: listResult.domains,
       total: pagination.total,
       page: pagination.page,
+      per_page: pagination.per_page,
       pages: pagination.pages
     };
   }
