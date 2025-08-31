@@ -99,7 +99,7 @@ export class PerformanceMonitor {
     this.toolMetrics.get(toolName)!.requestCount++;
   }
 
-  startRequest(toolName: string): number {
+  startRequest(toolName: string): string {
     const startTime = Date.now();
     const requestId = `${toolName}-${startTime}-${Math.random()}`;
     
@@ -114,28 +114,31 @@ export class PerformanceMonitor {
     }
 
     this.recordRequest(toolName);
-    return startTime;
+    return requestId;
   }
 
-  endRequest(toolName: string, startTime: number, success: boolean): void {
-    const endTime = Date.now();
-    const responseTime = endTime - startTime;
-
-    // Remove from active requests
-    const requestToRemove = Array.from(this.activeRequests.entries())
-      .find(([_, tracker]) => tracker.startTime === startTime && tracker.toolName === toolName);
-    
-    if (requestToRemove) {
-      this.activeRequests.delete(requestToRemove[0]);
-      this.metrics.concurrentRequests = Math.max(0, this.metrics.concurrentRequests - 1);
+  endRequest(requestId: string, success: boolean): void {
+    const request = this.activeRequests.get(requestId);
+    if (!request) {
+      console.warn(`Request ${requestId} not found in active requests`);
+      return;
     }
 
-    this.ensureToolMetrics(toolName);
-    const toolMetrics = this.toolMetrics.get(toolName)!;
+    const endTime = Date.now();
+    const responseTime = endTime - request.startTime;
+
+    // Remove from active requests
+    this.activeRequests.delete(requestId);
+    this.metrics.concurrentRequests = Math.max(0, this.metrics.concurrentRequests - 1);
+
+    this.ensureToolMetrics(request.toolName);
+    const toolMetrics = this.toolMetrics.get(request.toolName)!;
 
     // Update response time metrics
     toolMetrics.totalResponseTime += responseTime;
-    toolMetrics.averageResponseTime = toolMetrics.totalResponseTime / toolMetrics.requestCount;
+    toolMetrics.averageResponseTime = toolMetrics.requestCount > 0 
+      ? toolMetrics.totalResponseTime / toolMetrics.requestCount 
+      : 0;
     
     if (responseTime > toolMetrics.slowestRequest) {
       toolMetrics.slowestRequest = responseTime;
@@ -148,7 +151,9 @@ export class PerformanceMonitor {
     }
 
     // Recalculate error rate
-    toolMetrics.errorRate = toolMetrics.errorCount / toolMetrics.requestCount;
+    toolMetrics.errorRate = toolMetrics.requestCount > 0 
+      ? toolMetrics.errorCount / toolMetrics.requestCount 
+      : 0;
   }
 
   recordError(toolName: string, errorType: string, message: string): void {
@@ -244,8 +249,12 @@ export class PerformanceMonitor {
     this.queueMetrics.totalProcessed++;
     
     // Update average wait time
-    const totalWaitTime = this.queueMetrics.averageWaitTime * (this.queueMetrics.totalProcessed - 1);
-    this.queueMetrics.averageWaitTime = (totalWaitTime + waitTime) / this.queueMetrics.totalProcessed;
+    if (this.queueMetrics.totalProcessed > 0) {
+      const totalWaitTime = this.queueMetrics.averageWaitTime * (this.queueMetrics.totalProcessed - 1);
+      this.queueMetrics.averageWaitTime = (totalWaitTime + waitTime) / this.queueMetrics.totalProcessed;
+    } else {
+      this.queueMetrics.averageWaitTime = waitTime;
+    }
   }
 
   updateQueueSize(currentSize: number): void {

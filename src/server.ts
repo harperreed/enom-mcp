@@ -42,43 +42,49 @@ export class McpServer {
     this.config = config || new Config();
     this.enomClient = new EnomClient(this.config);
     
-    // Initialize production features
-    this.performanceMonitor = new PerformanceMonitor();
-    this.rateLimiter = new RateLimiter({
-      globalLimit: 100, // 100 requests per minute
-      perToolLimits: {
-        'check_domain': 50,
-        'get_domain_info': 30,
-        'register_domain': 10,
-        'list_domains': 20,
-        'manage_dns': 25,
-        'update_nameservers': 15,
-        'renew_domain': 10
-      },
-      windowSizeMs: 60000 // 1 minute window
-    }, this.performanceMonitor);
-    
-    this.requestQueue = new RequestQueue({
-      maxQueueSize: 1000,
-      maxConcurrent: 50,
-      processingDelayMs: 10,
-      priorityLevels: {
-        'check_domain': 1,
-        'get_domain_info': 1,
-        'register_domain': 5,
-        'list_domains': 1,
-        'manage_dns': 3,
-        'update_nameservers': 3,
-        'renew_domain': 4
-      },
-      overflowStrategy: 'reject'
-    }, this.performanceMonitor);
-    
-    this.healthChecker = new HealthChecker(
-      this.performanceMonitor,
-      this.enomClient,
-      this.config
-    );
+    // Initialize production features with error handling
+    try {
+      this.performanceMonitor = new PerformanceMonitor();
+      
+      this.rateLimiter = new RateLimiter({
+        globalLimit: 100, // 100 requests per minute
+        perToolLimits: {
+          'check_domain': 50,
+          'get_domain_info': 30,
+          'register_domain': 10,
+          'list_domains': 20,
+          'manage_dns': 25,
+          'update_nameservers': 15,
+          'renew_domain': 10
+        },
+        windowSizeMs: 60000 // 1 minute window
+      }, this.performanceMonitor);
+      
+      this.requestQueue = new RequestQueue({
+        maxQueueSize: 1000,
+        maxConcurrent: 50,
+        processingDelayMs: 10,
+        priorityLevels: {
+          'check_domain': 1,
+          'get_domain_info': 1,
+          'register_domain': 5,
+          'list_domains': 1,
+          'manage_dns': 3,
+          'update_nameservers': 3,
+          'renew_domain': 4
+        },
+        overflowStrategy: 'reject'
+      }, this.performanceMonitor);
+      
+      this.healthChecker = new HealthChecker(
+        this.performanceMonitor,
+        this.enomClient,
+        this.config
+      );
+    } catch (error) {
+      console.error('Failed to initialize production features:', error);
+      throw new Error(`Production features initialization failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
     
     this.checkDomainTool = new CheckDomainTool(this.enomClient);
     this.domainInfoTool = new DomainInfoTool(this.enomClient);
@@ -206,14 +212,14 @@ export class McpServer {
       id: `${name}-${Date.now()}-${Math.random()}`,
       toolName: name,
       execute: async () => {
-        const startTime = this.performanceMonitor.startRequest(name);
+        const requestId = this.performanceMonitor.startRequest(name);
         
         try {
           const result = await this.executeToolDirectly(name, args);
-          this.performanceMonitor.endRequest(name, startTime, true);
+          this.performanceMonitor.endRequest(requestId, true);
           return result;
         } catch (error) {
-          this.performanceMonitor.endRequest(name, startTime, false);
+          this.performanceMonitor.endRequest(requestId, false);
           this.performanceMonitor.recordError(name, 'execution_error', error instanceof Error ? error.message : String(error));
           throw error;
         }

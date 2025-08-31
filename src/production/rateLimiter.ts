@@ -107,12 +107,15 @@ export class RateLimiter {
       }
     }
 
-    // Allow the request and record it
+    // Record the request first, then calculate remaining
     this.recordRequest(clientId, toolName, now);
     
-    const remainingGlobal = this.config.globalLimit - (globalCount + 1);
-    const toolCount = (clientLimits.toolCounts[toolName] || 0) + 1;
-    const remainingTool = toolLimit ? Math.max(0, toolLimit - toolCount) : Infinity;
+    // Calculate remaining after recording the request
+    const newGlobalCount = this.getGlobalRequestCount(now);
+    const newToolCount = clientLimits.toolCounts[toolName] || 0;
+    
+    const remainingGlobal = Math.max(0, this.config.globalLimit - newGlobalCount);
+    const remainingTool = toolLimit ? Math.max(0, toolLimit - newToolCount) : Infinity;
     
     return {
       allowed: true,

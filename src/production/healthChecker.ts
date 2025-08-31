@@ -292,8 +292,9 @@ export class HealthChecker {
     try {
       const startTime = Date.now();
       
+      let timeoutHandle: NodeJS.Timeout;
       const timeoutPromise = new Promise((_, reject) => {
-        setTimeout(() => reject(new Error('API connectivity check timeout')), timeout);
+        timeoutHandle = setTimeout(() => reject(new Error('API connectivity check timeout')), timeout);
       });
 
       const apiCall = this.enumClient.makeRequest({
@@ -302,6 +303,9 @@ export class HealthChecker {
       });
 
       const response = await Promise.race([apiCall, timeoutPromise]);
+      
+      // Clear timeout if API call completed first
+      clearTimeout(timeoutHandle!);
       const responseTime = Date.now() - startTime;
 
       // Check if response indicates success

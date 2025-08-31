@@ -180,8 +180,18 @@ export class RequestQueue {
   }
 
   clear(): void {
-    // Clear the queue without rejecting promises to avoid unhandled rejections
-    // The promises will remain pending but that's acceptable for clearing
+    // Reject all pending requests to prevent memory leaks
+    const rejectedRequests = this.queue as (QueuedRequest & { reject: any })[];
+    rejectedRequests.forEach(request => {
+      if (request.reject) {
+        try {
+          request.reject(new Error('Queue cleared'));
+        } catch (error) {
+          // Ignore errors from already resolved/rejected promises
+        }
+      }
+    });
+
     this.queue = [];
     this.stats.queued = 0;
     this.performanceMonitor.updateQueueSize(0);
