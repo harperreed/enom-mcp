@@ -49,7 +49,7 @@ describe('MCP Server', () => {
     // Test tool registration
     const tools = server.getRegisteredTools();
     expect(tools).toBeDefined();
-    expect(tools).toHaveLength(4);
+    expect(tools).toHaveLength(5);
     
     // Check for check_domain tool
     const checkDomainTool = tools.find(tool => tool.name === 'check_domain');
@@ -77,6 +77,13 @@ describe('MCP Server', () => {
     expect(listDomainsTool).toMatchObject({
       name: 'list_domains',
       description: 'List domains with pagination and filtering options'
+    });
+    
+    // Check for manage_dns tool
+    const manageDnsTool = tools.find(tool => tool.name === 'manage_dns');
+    expect(manageDnsTool).toMatchObject({
+      name: 'manage_dns',
+      description: 'Manage DNS records with CRUD operations for all record types'
     });
   });
 
