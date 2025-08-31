@@ -488,4 +488,140 @@ describe('ManageDnsTool', () => {
       expect(result.success).toBe(true);
     });
   });
+
+  describe('edge cases and error scenarios', () => {
+    test('should handle malformed API responses', async () => {
+      mockEnomClient.makeRequest.mockResolvedValue({
+        'interface-response': null
+      });
+
+      const params = {
+        domain: 'example.com',
+        action: 'read'
+      };
+
+      const result = await manageDnsTool.execute(params);
+      expect(result.success).toBe(true);
+      expect(Array.isArray(result.record)).toBe(true);
+      expect((result.record as any[]).length).toBe(0);
+    });
+
+    test('should handle multiple API errors', async () => {
+      mockEnomClient.makeRequest.mockResolvedValue({
+        'interface-response': {
+          ErrCount: ['2'],
+          errors: {
+            Err1: ['First error message'],
+            Err2: ['Second error message']
+          }
+        }
+      });
+
+      const params = {
+        domain: 'example.com',
+        action: 'create',
+        record: { name: '@', type: 'A', value: '1.2.3.4' }
+      };
+
+      await expect(manageDnsTool.execute(params)).rejects.toThrow('Enom API error: First error message; Second error message');
+    });
+
+    test('should validate IPv6 addresses correctly', async () => {
+      const validIPv6Cases = [
+        '2001:0db8:85a3:0000:0000:8a2e:0370:7334',
+        '2001:db8:85a3::8a2e:370:7334',
+        '::1',
+        '::',
+        '2001:db8::1'
+      ];
+
+      for (const ipv6 of validIPv6Cases) {
+        mockEnomClient.makeRequest.mockResolvedValue({
+          'interface-response': {
+            ErrCount: ['0'],
+            SetDNS: [{ success: ['true'] }]
+          }
+        });
+
+        const params = {
+          domain: 'example.com',
+          action: 'create',
+          record: { name: '@', type: 'AAAA', value: ipv6 }
+        };
+
+        const result = await manageDnsTool.execute(params);
+        expect(result.success).toBe(true);
+      }
+    });
+
+    test('should reject invalid IPv6 addresses', async () => {
+      const invalidIPv6Cases = [
+        '2001:0db8:85a3::8a2e::7334', // double ::
+        '2001:db8:85a3:0000:0000:8a2e:0370:7334:extra', // too many groups
+        'invalid-ipv6',
+        '2001:gggg:85a3::1' // invalid hex
+      ];
+
+      for (const ipv6 of invalidIPv6Cases) {
+        const params = {
+          domain: 'example.com',
+          action: 'create',
+          record: { name: '@', type: 'AAAA', value: ipv6 }
+        };
+
+        await expect(manageDnsTool.execute(params)).rejects.toThrow('Invalid IPv6 address for AAAA record');
+      }
+    });
+
+    test('should validate SRV record format correctly', async () => {
+      mockEnomClient.makeRequest.mockResolvedValue({
+        'interface-response': {
+          ErrCount: ['0'],
+          SetDNS: [{ success: ['true'] }]
+        }
+      });
+
+      const params = {
+        domain: 'example.com',
+        action: 'create',
+        record: { name: '_sip._tcp', type: 'SRV', value: '10 5060 sip.example.com', priority: 10 }
+      };
+
+      const result = await manageDnsTool.execute(params);
+      expect(result.success).toBe(true);
+    });
+
+    test('should reject invalid SRV record format', async () => {
+      const invalidSRVCases = [
+        'invalid-srv-format', // wrong format
+        'invalid-weight 5060 sip.example.com', // invalid weight
+        '10 invalid-port sip.example.com', // invalid port
+        '10 5060 invalid_domain' // invalid domain
+      ];
+
+      for (const srvValue of invalidSRVCases) {
+        const params = {
+          domain: 'example.com',
+          action: 'create',
+          record: { name: '_sip._tcp', type: 'SRV', value: srvValue, priority: 10 }
+        };
+
+        await expect(manageDnsTool.execute(params)).rejects.toThrow();
+      }
+    });
+
+    test('should handle empty or null response gracefully', async () => {
+      mockEnomClient.makeRequest.mockResolvedValue(null);
+
+      const params = {
+        domain: 'example.com',
+        action: 'read'
+      };
+
+      const result = await manageDnsTool.execute(params);
+      expect(result.success).toBe(true);
+      expect(Array.isArray(result.record)).toBe(true);
+      expect((result.record as any[]).length).toBe(0);
+    });
+  });
 });

@@ -86,7 +86,7 @@ export function validateDnsRequest(request: ManageDnsRequest): string[] {
   return errors;
 }
 
-export function validateDnsRecord(record: DnsRecord, action: string): string[] {
+export function validateDnsRecord(record: DnsRecord, action: string, existingRecords?: DnsRecord[]): string[] {
   const errors: string[] = [];
 
   // Basic field validation
@@ -133,6 +133,34 @@ export function validateDnsRecord(record: DnsRecord, action: string): string[] {
   // Update-specific validation
   if (action === 'update' && !record.old_value) {
     errors.push('Old value is required for update action');
+  }
+
+  // CNAME conflict validation (RFC 1034)
+  if (record.type && record.name && action !== 'read' && existingRecords) {
+    const normalizedName = record.name.toLowerCase();
+    const recordType = record.type.toUpperCase();
+    
+    if (recordType === 'CNAME') {
+      // CNAME records cannot coexist with other record types at the same name
+      const conflictingRecords = existingRecords.filter(existing => 
+        existing.name.toLowerCase() === normalizedName && 
+        existing.type.toUpperCase() !== 'CNAME'
+      );
+      
+      if (conflictingRecords.length > 0) {
+        errors.push(`CNAME record cannot coexist with other record types at name '${record.name}'`);
+      }
+    } else {
+      // Other record types cannot coexist with CNAME at the same name
+      const conflictingCNAME = existingRecords.find(existing => 
+        existing.name.toLowerCase() === normalizedName && 
+        existing.type.toUpperCase() === 'CNAME'
+      );
+      
+      if (conflictingCNAME) {
+        errors.push(`Cannot add ${recordType} record at name '${record.name}' - CNAME record already exists`);
+      }
+    }
   }
 
   return errors;
@@ -186,10 +214,29 @@ export function validateRecordTypeValue(type: string, value: string): string[] {
       }
       break;
     case 'SRV':
-      // SRV records have format: priority weight port target
-      // For simplicity, we'll just validate the target part (domain name)
-      if (!isValidDomainName(value)) {
-        errors.push('Invalid target domain name for SRV record');
+      // SRV records have format: weight port target (priority is handled separately)
+      const srvParts = value.trim().split(/\s+/);
+      if (srvParts.length !== 3) {
+        errors.push('SRV record must have format: weight port target');
+      } else {
+        const [weight, port, target] = srvParts;
+        
+        // Validate weight (0-65535)
+        const weightNum = parseInt(weight, 10);
+        if (isNaN(weightNum) || weightNum < 0 || weightNum > 65535) {
+          errors.push('SRV weight must be a number between 0 and 65535');
+        }
+        
+        // Validate port (0-65535)
+        const portNum = parseInt(port, 10);
+        if (isNaN(portNum) || portNum < 0 || portNum > 65535) {
+          errors.push('SRV port must be a number between 0 and 65535');
+        }
+        
+        // Validate target domain
+        if (!isValidDomainName(target)) {
+          errors.push('Invalid target domain name for SRV record');
+        }
       }
       break;
     case 'SOA':
@@ -209,11 +256,11 @@ export function isValidIPv4(ip: string): boolean {
 }
 
 export function isValidIPv6(ip: string): boolean {
-  // Basic IPv6 validation (simplified)
-  const ipv6Regex = /^(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}$|^::1$|^::$/;
-  const ipv6CompressedRegex = /^([0-9a-fA-F]{1,4}:)*::([0-9a-fA-F]{1,4}:)*[0-9a-fA-F]{1,4}$/;
+  // Use a more comprehensive IPv6 validation regex
+  // This regex handles all IPv6 formats including compressed notation and embedded IPv4
+  const ipv6Regex = /^(([0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:)|fe80:(:[0-9a-fA-F]{0,4}){0,4}%[0-9a-zA-Z]{1,}|::(ffff(:0{1,4}){0,1}:){0,1}((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])|([0-9a-fA-F]{1,4}:){1,4}:((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9]))$/i;
   
-  return ipv6Regex.test(ip) || ipv6CompressedRegex.test(ip);
+  return ipv6Regex.test(ip);
 }
 
 export function isValidDomainName(domain: string): boolean {

@@ -16,7 +16,14 @@ import {
 export interface ManageDnsResponse {
   success: boolean;
   action: string;
-  record: DnsRecord | DnsRecord[] | any;
+  record: DnsRecord | DnsRecord[] | BatchOperationResult[];
+  message: string;
+}
+
+export interface BatchOperationResult {
+  success: boolean;
+  action: string;
+  record: DnsRecord;
   message: string;
 }
 
@@ -115,7 +122,7 @@ export class ManageDnsTool {
     };
   }
 
-  async execute(params: any): Promise<ManageDnsResponse> {
+  async execute(params: ManageDnsRequest): Promise<ManageDnsResponse> {
     this.validateParameters(params);
     
     const request = params as ManageDnsRequest;
@@ -210,9 +217,13 @@ export class ManageDnsTool {
     }
     
     const response = await this.enomClient.makeRequest('GetDNS', requestParams);
-    this.validateApiResponse(response);
     
-    const records = this.parseReadResponse(response);
+    // For read operations, we can be more lenient with malformed responses
+    let records: DnsRecord[] = [];
+    if (response && response['interface-response']) {
+      this.validateApiResponse(response);
+      records = this.parseReadResponse(response);
+    }
     
     return {
       success: true,
@@ -253,7 +264,7 @@ export class ManageDnsTool {
   }
 
   private async batchDnsOperations(domain: string, records: BatchDnsRecord[]): Promise<ManageDnsResponse> {
-    const results: any[] = [];
+    const results: BatchOperationResult[] = [];
     
     for (const record of records) {
       try {
@@ -276,7 +287,7 @@ export class ManageDnsTool {
         results.push({
           success: result.success,
           action: result.action,
-          record: result.record,
+          record: Array.isArray(result.record) ? result.record[0] : result.record as DnsRecord,
           message: result.message
         });
       } catch (error) {
@@ -312,24 +323,48 @@ export class ManageDnsTool {
     if (errCount && Array.isArray(errCount) && errCount.length > 0) {
       const errCountNum = parseInt(errCount[0], 10);
       if (!isNaN(errCountNum) && errCountNum > 0) {
-        const errorMessage = interfaceResponse['errors'] && interfaceResponse['errors']['Err1'] 
-          ? interfaceResponse['errors']['Err1'][0] 
+        // Collect all error messages
+        const errorMessages: string[] = [];
+        const errors = interfaceResponse['errors'];
+        
+        if (errors && typeof errors === 'object') {
+          // Look for Err1, Err2, etc.
+          for (let i = 1; i <= errCountNum; i++) {
+            const errKey = `Err${i}`;
+            if (errors[errKey] && Array.isArray(errors[errKey]) && errors[errKey].length > 0) {
+              errorMessages.push(errors[errKey][0]);
+            }
+          }
+        }
+        
+        const combinedMessage = errorMessages.length > 0 
+          ? errorMessages.join('; ') 
           : 'Unknown API error';
-        throw new Error(`Enom API error: ${errorMessage}`);
+        
+        throw new Error(`Enom API error: ${combinedMessage}`);
       }
     }
   }
 
   private parseReadResponse(response: any): DnsRecord[] {
     const records: DnsRecord[] = [];
-    const interfaceResponse = response['interface-response'];
     
+    if (!response || !response['interface-response']) {
+      return records;
+    }
+    
+    const interfaceResponse = response['interface-response'];
     const getDnsData = interfaceResponse['GetDNS'];
+    
     if (!getDnsData || !Array.isArray(getDnsData) || getDnsData.length === 0) {
       return records;
     }
     
     const dnsData = getDnsData[0];
+    if (!dnsData || typeof dnsData !== 'object') {
+      return records;
+    }
+    
     const recordsArray = dnsData['records'];
     
     if (recordsArray && Array.isArray(recordsArray)) {
