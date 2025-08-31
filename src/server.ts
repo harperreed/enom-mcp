@@ -13,6 +13,10 @@ import { ListDomainsTool } from './tools/listDomains';
 import { ManageDnsTool } from './tools/manageDns';
 import { UpdateNameserversTool } from './tools/updateNameservers';
 import { RenewDomainTool } from './tools/renewDomain';
+import { PerformanceMonitor } from './production/performanceMonitor';
+import { RateLimiter } from './production/rateLimiter';
+import { RequestQueue } from './production/requestQueue';
+import { HealthChecker } from './production/healthChecker';
 
 export class McpServer {
   private server: Server;
@@ -27,10 +31,55 @@ export class McpServer {
   private updateNameserversTool: UpdateNameserversTool;
   private renewDomainTool: RenewDomainTool;
   private serverRunning: boolean = false;
+  
+  // Production features
+  private performanceMonitor: PerformanceMonitor;
+  private rateLimiter: RateLimiter;
+  private requestQueue: RequestQueue;
+  private healthChecker: HealthChecker;
 
   constructor(config?: Config) {
     this.config = config || new Config();
     this.enomClient = new EnomClient(this.config);
+    
+    // Initialize production features
+    this.performanceMonitor = new PerformanceMonitor();
+    this.rateLimiter = new RateLimiter({
+      globalLimit: 100, // 100 requests per minute
+      perToolLimits: {
+        'check_domain': 50,
+        'get_domain_info': 30,
+        'register_domain': 10,
+        'list_domains': 20,
+        'manage_dns': 25,
+        'update_nameservers': 15,
+        'renew_domain': 10
+      },
+      windowSizeMs: 60000 // 1 minute window
+    }, this.performanceMonitor);
+    
+    this.requestQueue = new RequestQueue({
+      maxQueueSize: 1000,
+      maxConcurrent: 50,
+      processingDelayMs: 10,
+      priorityLevels: {
+        'check_domain': 1,
+        'get_domain_info': 1,
+        'register_domain': 5,
+        'list_domains': 1,
+        'manage_dns': 3,
+        'update_nameservers': 3,
+        'renew_domain': 4
+      },
+      overflowStrategy: 'reject'
+    }, this.performanceMonitor);
+    
+    this.healthChecker = new HealthChecker(
+      this.performanceMonitor,
+      this.enomClient,
+      this.config
+    );
+    
     this.checkDomainTool = new CheckDomainTool(this.enomClient);
     this.domainInfoTool = new DomainInfoTool(this.enomClient);
     this.registerDomainTool = new RegisterDomainTool(this.enomClient);
@@ -70,77 +119,13 @@ export class McpServer {
       };
     });
 
-    // Handle tool execution requests
+    // Handle tool execution requests with production features
     this.server.setRequestHandler(CallToolRequestSchema, async (request) => {
       const { name, arguments: args } = request.params;
-
-      switch (name) {
-        case 'check_domain':
-          const checkResult = await this.checkDomainTool.execute(args || {});
-          return {
-            content: [{
-              type: 'text',
-              text: JSON.stringify(checkResult, null, 2)
-            }]
-          };
-
-        case 'get_domain_info':
-          const infoResult = await this.domainInfoTool.execute(args || {});
-          return {
-            content: [{
-              type: 'text',
-              text: JSON.stringify(infoResult, null, 2)
-            }]
-          };
-
-        case 'register_domain':
-          const registerResult = await this.registerDomainTool.execute(args || {});
-          return {
-            content: [{
-              type: 'text',
-              text: JSON.stringify(registerResult, null, 2)
-            }]
-          };
-
-        case 'list_domains':
-          const listResult = await this.listDomainsTool.execute(args || {});
-          return {
-            content: [{
-              type: 'text',
-              text: JSON.stringify(listResult, null, 2)
-            }]
-          };
-
-        case 'manage_dns':
-          const dnsResult = await this.manageDnsTool.execute(args || {});
-          return {
-            content: [{
-              type: 'text',
-              text: JSON.stringify(dnsResult, null, 2)
-            }]
-          };
-
-        case 'update_nameservers':
-          const nameserversResult = await this.updateNameserversTool.execute(args || {});
-          return {
-            content: [{
-              type: 'text',
-              text: JSON.stringify(nameserversResult, null, 2)
-            }]
-          };
-
-        case 'renew_domain':
-          const renewResult = await this.renewDomainTool.execute(args || {});
-          return {
-            content: [{
-              type: 'text',
-              text: JSON.stringify(renewResult, null, 2)
-            }]
-          };
-
-        default:
-          throw new Error(`Tool not found: ${name}`);
-      }
+      const clientId = 'mcp-client'; // In a real scenario, this would be extracted from request context
+      
+      // Execute with rate limiting, queuing, and performance monitoring
+      return await this.executeToolWithProductionFeatures(name, args || {}, clientId);
     });
   }
 
@@ -155,6 +140,11 @@ export class McpServer {
   }
 
   async close(): Promise<void> {
+    // Clean shutdown of production features
+    await this.requestQueue.stop();
+    this.rateLimiter.destroy();
+    this.performanceMonitor.destroy();
+    
     if (this.transport) {
       await this.transport.close();
       this.transport = null;
@@ -198,9 +188,45 @@ export class McpServer {
   }
 
   async handleCallTool(name: string, args: any): Promise<{ content: Array<{ type: string; text: string }> }> {
+    const clientId = 'test-client';
+    return await this.executeToolWithProductionFeatures(name, args || {}, clientId);
+  }
+
+  private async executeToolWithProductionFeatures(name: string, args: any, clientId: string): Promise<{ content: Array<{ type: string; text: string }> }> {
+    // Check rate limits
+    const rateLimitResult = await this.rateLimiter.checkLimit(clientId, name);
+    if (!rateLimitResult.allowed) {
+      throw new Error(`Rate limit exceeded: ${rateLimitResult.reason}. Retry after ${rateLimitResult.retryAfter} seconds.`);
+    }
+
+    // Queue the request with appropriate priority
+    const priority = this.requestQueue.getToolPriority(name);
+    
+    return await this.requestQueue.enqueue({
+      id: `${name}-${Date.now()}-${Math.random()}`,
+      toolName: name,
+      execute: async () => {
+        const startTime = this.performanceMonitor.startRequest(name);
+        
+        try {
+          const result = await this.executeToolDirectly(name, args);
+          this.performanceMonitor.endRequest(name, startTime, true);
+          return result;
+        } catch (error) {
+          this.performanceMonitor.endRequest(name, startTime, false);
+          this.performanceMonitor.recordError(name, 'execution_error', error instanceof Error ? error.message : String(error));
+          throw error;
+        }
+      },
+      priority,
+      timestamp: Date.now()
+    });
+  }
+
+  private async executeToolDirectly(name: string, args: any): Promise<{ content: Array<{ type: string; text: string }> }> {
     switch (name) {
       case 'check_domain':
-        const checkResult = await this.checkDomainTool.execute(args || {});
+        const checkResult = await this.checkDomainTool.execute(args);
         return {
           content: [{
             type: 'text',
@@ -209,7 +235,7 @@ export class McpServer {
         };
 
       case 'get_domain_info':
-        const infoResult = await this.domainInfoTool.execute(args || {});
+        const infoResult = await this.domainInfoTool.execute(args);
         return {
           content: [{
             type: 'text',
@@ -218,7 +244,7 @@ export class McpServer {
         };
 
       case 'register_domain':
-        const registerResult = await this.registerDomainTool.execute(args || {});
+        const registerResult = await this.registerDomainTool.execute(args);
         return {
           content: [{
             type: 'text',
@@ -227,7 +253,7 @@ export class McpServer {
         };
 
       case 'list_domains':
-        const listResult = await this.listDomainsTool.execute(args || {});
+        const listResult = await this.listDomainsTool.execute(args);
         return {
           content: [{
             type: 'text',
@@ -236,7 +262,7 @@ export class McpServer {
         };
 
       case 'manage_dns':
-        const dnsResult = await this.manageDnsTool.execute(args || {});
+        const dnsResult = await this.manageDnsTool.execute(args);
         return {
           content: [{
             type: 'text',
@@ -245,7 +271,7 @@ export class McpServer {
         };
 
       case 'update_nameservers':
-        const nameserversResult = await this.updateNameserversTool.execute(args || {});
+        const nameserversResult = await this.updateNameserversTool.execute(args);
         return {
           content: [{
             type: 'text',
@@ -254,7 +280,7 @@ export class McpServer {
         };
 
       case 'renew_domain':
-        const renewResult = await this.renewDomainTool.execute(args || {});
+        const renewResult = await this.renewDomainTool.execute(args);
         return {
           content: [{
             type: 'text',
@@ -265,5 +291,22 @@ export class McpServer {
       default:
         throw new Error(`Tool not found: ${name}`);
     }
+  }
+
+  // Production feature accessors for monitoring
+  getPerformanceMonitor(): PerformanceMonitor {
+    return this.performanceMonitor;
+  }
+
+  getRateLimiter(): RateLimiter {
+    return this.rateLimiter;
+  }
+
+  getRequestQueue(): RequestQueue {
+    return this.requestQueue;
+  }
+
+  getHealthChecker(): HealthChecker {
+    return this.healthChecker;
   }
 }
