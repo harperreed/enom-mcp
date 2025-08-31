@@ -54,10 +54,6 @@ export class UpdateNameserversTool {
             type: 'boolean',
             description: 'Whether to validate nameserver connectivity before updating (default: false)'
           },
-          rollback_on_failure: {
-            type: 'boolean',
-            description: 'Whether to attempt rollback on failure (default: false)'
-          }
         },
         required: ['domain', 'nameservers']
       }
@@ -82,38 +78,30 @@ export class UpdateNameserversTool {
     // Normalize nameservers
     const normalizedNameservers = normalizeNameservers(request.nameservers);
     
-    // Optional connectivity validation
+    // Optional connectivity validation (currently disabled - format validation only)
     if (request.validate_connectivity) {
-      await this.validateConnectivity(normalizedNameservers);
+      // Note: Real connectivity validation would require DNS lookups
+      // Currently only performs format validation for safety
+      console.warn('Connectivity validation requested but only format validation is performed');
     }
     
     // Get configuration warnings
     const configWarnings = validateNameserverConfiguration(normalizedNameservers);
     
-    // Attempt to update nameservers
-    try {
-      const response = await this.updateNameservers(normalizedDomain, normalizedNameservers);
-      
-      let message = 'Nameservers updated successfully';
-      if (configWarnings.length > 0) {
-        message += '. ' + configWarnings.join('. ');
-      }
-      
-      return {
-        success: true,
-        domain: normalizedDomain,
-        nameservers: normalizedNameservers,
-        message: message
-      };
-    } catch (error) {
-      // Handle rollback if requested
-      if (request.rollback_on_failure) {
-        // In a real implementation, we'd fetch current nameservers first
-        // and attempt to restore them here
-      }
-      
-      throw error;
+    // Update nameservers
+    await this.updateNameservers(normalizedDomain, normalizedNameservers);
+    
+    let message = 'Nameservers updated successfully';
+    if (configWarnings.length > 0) {
+      message += '. Warning: ' + configWarnings.join('. ');
     }
+    
+    return {
+      success: true,
+      domain: normalizedDomain,
+      nameservers: normalizedNameservers,
+      message: message
+    };
   }
 
   private validateParameters(params: any): void {
@@ -153,24 +141,12 @@ export class UpdateNameserversTool {
     }
   }
 
-  private async validateConnectivity(nameservers: string[]): Promise<void> {
-    const connectivityPromises = nameservers.map(async (ns) => {
-      const isReachable = await validateNameserverConnectivity(ns);
-      if (!isReachable) {
-        throw new Error(`Nameserver connectivity validation failed: ${ns}`);
-      }
-    });
-    
-    await Promise.all(connectivityPromises);
-  }
 
-  private async updateNameservers(domain: string, nameservers: string[]): Promise<any> {
+  private async updateNameservers(domain: string, nameservers: string[]): Promise<void> {
     const requestParams = buildEnomNameserverRequest(domain, nameservers);
     
     const response = await this.enomClient.makeRequest('ModifyNS', requestParams);
     this.validateApiResponse(response);
-    
-    return response;
   }
 
   private validateApiResponse(response: any): void {

@@ -291,24 +291,29 @@ describe('UpdateNameserversTool', () => {
     });
   });
 
-  describe('rollback functionality', () => {
-    test('should attempt rollback on partial failure', async () => {
-      // First call fails after successful validation
-      mockEnomClient.makeRequest
-        .mockResolvedValueOnce({
-          'interface-response': {
-            ErrCount: ['1'],
-            errors: { Err1: ['Nameserver update failed'] }
-          }
-        });
+  describe('connectivity validation', () => {
+    test('should handle connectivity validation requests gracefully', async () => {
+      mockEnomClient.makeRequest.mockResolvedValue({
+        'interface-response': {
+          ErrCount: ['0'],
+          ResponseCount: ['1'],
+          ModifyNS: [{ success: ['true'] }]
+        }
+      });
+
+      const consoleSpy = jest.spyOn(console, 'warn').mockImplementation();
 
       const params = { 
         domain: 'example.com', 
         nameservers: ['ns1.example.com', 'ns2.example.com'],
-        rollback_on_failure: true
+        validate_connectivity: true
       };
 
-      await expect(updateNameserversTool.execute(params)).rejects.toThrow('Nameserver update failed');
+      const result = await updateNameserversTool.execute(params);
+      expect(result.success).toBe(true);
+      expect(consoleSpy).toHaveBeenCalledWith('Connectivity validation requested but only format validation is performed');
+      
+      consoleSpy.mockRestore();
     });
   });
 

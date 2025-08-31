@@ -139,7 +139,9 @@ export function isValidNameserverFormat(nameserver: string): boolean {
 
 export function normalizeNameservers(nameservers: string[]): string[] {
   return nameservers.map(ns => {
-    if (typeof ns !== 'string') return ns;
+    if (typeof ns !== 'string') {
+      throw new Error('All nameservers must be strings');
+    }
     
     let normalized = ns.trim().toLowerCase();
     
@@ -153,6 +155,8 @@ export function normalizeNameservers(nameservers: string[]): string[] {
 }
 
 export function buildEnomNameserverRequest(domain: string, nameservers: string[]): Record<string, any> {
+  // Note: Using Domain parameter directly - other tools use SLD/TLD separation
+  // ModifyNS command may work differently than other Enom commands
   const request: Record<string, any> = {
     Domain: domain
   };
