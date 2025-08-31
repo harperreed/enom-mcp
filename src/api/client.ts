@@ -168,18 +168,6 @@ export class EnomClient {
     return false;
   }
 
-  async getDomainInfo(domain: string): Promise<any> {
-    console.debug('Getting domain info:', { domain });
-    
-    const response = await this.makeRequest('GetDomainInfo', {
-      Domain: domain
-    });
-    
-    console.debug('Domain info response:', response);
-    
-    return response;
-  }
-
   private sleep(ms: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms));
   }

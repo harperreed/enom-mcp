@@ -184,7 +184,15 @@ export class DomainInfoTool {
   private extractFieldValue(data: any, fieldName: string): string | null {
     const field = data[fieldName];
     if (field && Array.isArray(field) && field.length > 0) {
-      return field[0];
+      const value = field[0];
+      // Ensure the value is a string
+      if (typeof value === 'string') {
+        return value;
+      }
+      // Convert to string if it's a number or boolean
+      if (typeof value === 'number' || typeof value === 'boolean') {
+        return String(value);
+      }
     }
     return null;
   }
@@ -212,11 +220,22 @@ export class DomainInfoTool {
   }
 
   private parseDate(dateString: string | null): string | null {
-    if (!dateString) return null;
+    if (!dateString || dateString.trim() === '') return null;
     
     try {
       // Enom typically returns dates in format: "2020-01-15 10:30:00"
-      const date = new Date(dateString.replace(' ', 'T') + 'Z');
+      // Handle multiple spaces and normalize the format
+      let normalizedDate = dateString.trim();
+      
+      // Replace multiple spaces with single space, then convert to ISO format
+      normalizedDate = normalizedDate.replace(/\s+/g, ' ');
+      
+      // Convert "YYYY-MM-DD HH:MM:SS" to "YYYY-MM-DDTHH:MM:SS.000Z"
+      if (normalizedDate.match(/^\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}:\d{2}$/)) {
+        normalizedDate = normalizedDate.replace(' ', 'T') + '.000Z';
+      }
+      
+      const date = new Date(normalizedDate);
       
       if (isNaN(date.getTime())) {
         return null;
@@ -303,13 +322,20 @@ export class DomainInfoTool {
         const ttlStr = this.extractFieldValue(record, 'ttl');
         
         if (name && type && address) {
-          const ttl = ttlStr ? parseInt(ttlStr, 10) : 300;
+          let ttl = 300; // Default TTL
+          
+          if (ttlStr && ttlStr.trim() !== '') {
+            const parsedTtl = parseInt(ttlStr.trim(), 10);
+            if (!isNaN(parsedTtl) && parsedTtl > 0) {
+              ttl = parsedTtl;
+            }
+          }
           
           dnsRecords.push({
             name: name,
             type: type,
             value: address,
-            ttl: isNaN(ttl) ? 300 : ttl
+            ttl: ttl
           });
         }
       }

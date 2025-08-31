@@ -8,6 +8,7 @@ import { Config } from './config';
 import { EnomClient } from './api/client';
 import { CheckDomainTool } from './tools/checkDomain';
 import { DomainInfoTool } from './tools/domainInfo';
+import { RegisterDomainTool } from './tools/registerDomain';
 
 export class McpServer {
   private server: Server;
@@ -16,6 +17,7 @@ export class McpServer {
   private enomClient: EnomClient;
   private checkDomainTool: CheckDomainTool;
   private domainInfoTool: DomainInfoTool;
+  private registerDomainTool: RegisterDomainTool;
   private serverRunning: boolean = false;
 
   constructor(config?: Config) {
@@ -23,6 +25,7 @@ export class McpServer {
     this.enomClient = new EnomClient(this.config);
     this.checkDomainTool = new CheckDomainTool(this.enomClient);
     this.domainInfoTool = new DomainInfoTool(this.enomClient);
+    this.registerDomainTool = new RegisterDomainTool(this.enomClient);
     
     this.server = new Server(
       {
@@ -45,7 +48,8 @@ export class McpServer {
       return {
         tools: [
           this.checkDomainTool.getDefinition(),
-          this.domainInfoTool.getDefinition()
+          this.domainInfoTool.getDefinition(),
+          this.registerDomainTool.getDefinition()
         ]
       };
     });
@@ -70,6 +74,15 @@ export class McpServer {
             content: [{
               type: 'text',
               text: JSON.stringify(infoResult, null, 2)
+            }]
+          };
+
+        case 'register_domain':
+          const registerResult = await this.registerDomainTool.execute(args || {});
+          return {
+            content: [{
+              type: 'text',
+              text: JSON.stringify(registerResult, null, 2)
             }]
           };
 
@@ -109,7 +122,8 @@ export class McpServer {
   getRegisteredTools(): Array<{ name: string; description: string; inputSchema: any }> {
     return [
       this.checkDomainTool.getDefinition(),
-      this.domainInfoTool.getDefinition()
+      this.domainInfoTool.getDefinition(),
+      this.registerDomainTool.getDefinition()
     ];
   }
 
@@ -117,7 +131,8 @@ export class McpServer {
     return {
       tools: [
         this.checkDomainTool.getDefinition(),
-        this.domainInfoTool.getDefinition()
+        this.domainInfoTool.getDefinition(),
+        this.registerDomainTool.getDefinition()
       ]
     };
   }
@@ -139,6 +154,15 @@ export class McpServer {
           content: [{
             type: 'text',
             text: JSON.stringify(infoResult, null, 2)
+          }]
+        };
+
+      case 'register_domain':
+        const registerResult = await this.registerDomainTool.execute(args || {});
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify(registerResult, null, 2)
           }]
         };
 

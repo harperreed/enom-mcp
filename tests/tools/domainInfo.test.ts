@@ -238,6 +238,94 @@ describe('DomainInfoTool', () => {
         }
       ]);
     });
+
+    test('should handle DNS records with various TTL formats', async () => {
+      const mockResponse = {
+        'interface-response': {
+          'ErrCount': ['0'],
+          'ResponseCount': ['1'],
+          'Command': ['GetDomainInfo'],
+          'DomainCount': ['1'],
+          'GetDomainInfo': [{
+            'domain': ['ttltest.com'],
+            'status': ['active'],
+            'registration-date': ['2020-01-15 10:30:00'],
+            'expiration-date': ['2025-01-15 10:30:00'],
+            'auto-renew': ['1'],
+            'lock': ['0'],
+            'private': ['0'],
+            'nameservers': {
+              'nameserver': [{ 'name': ['ns1.ttltest.com'] }]
+            },
+            'contacts': {
+              'registrant': {
+                'fname': ['Test'],
+                'lname': ['User'],
+                'email': ['test@ttltest.com']
+              }
+            },
+            'dns-records': {
+              'record': [
+                {
+                  'name': ['@'],
+                  'type': ['A'],
+                  'address': ['192.168.1.1'],
+                  'ttl': ['3600']
+                },
+                {
+                  'name': ['www'],
+                  'type': ['CNAME'],
+                  'address': ['ttltest.com'],
+                  'ttl': ['  600  ']
+                },
+                {
+                  'name': ['mail'],
+                  'type': ['MX'],
+                  'address': ['mail.ttltest.com'],
+                  'ttl': ['']
+                },
+                {
+                  'name': ['ftp'],
+                  'type': ['CNAME'],
+                  'address': ['ttltest.com']
+                }
+              ]
+            }
+          }]
+        }
+      };
+
+      mockEnomClient.makeRequest.mockResolvedValue(mockResponse);
+
+      const result = await domainInfoTool.execute({ domain: 'ttltest.com' });
+
+      expect(result.dns_records).toEqual([
+        {
+          name: '@',
+          type: 'A',
+          value: '192.168.1.1',
+          ttl: 3600
+        },
+        {
+          name: 'www',
+          type: 'CNAME',
+          value: 'ttltest.com',
+          ttl: 600
+        },
+        {
+          name: 'mail',
+          type: 'MX',
+          value: 'mail.ttltest.com',
+          ttl: 300 // Default when empty string
+        },
+        {
+          name: 'ftp',
+          type: 'CNAME',
+          value: 'ttltest.com',
+          ttl: 300 // Default when missing
+        }
+      ]);
+    });
   });
 
   describe('Domain Validation', () => {
@@ -419,6 +507,41 @@ describe('DomainInfoTool', () => {
 
       expect(result.created_date).toBeNull();
       expect(result.expiration_date).toBe('2025-01-01T00:00:00.000Z');
+    });
+
+    test('should handle dates with multiple spaces', async () => {
+      const mockResponse = {
+        'interface-response': {
+          'ErrCount': ['0'],
+          'ResponseCount': ['1'],
+          'Command': ['GetDomainInfo'],
+          'DomainCount': ['1'],
+          'GetDomainInfo': [{
+            'domain': ['spacydate.com'],
+            'status': ['active'],
+            'registration-date': ['2020-01-15   15:45:30'],
+            'expiration-date': ['  2025-12-25  10:30:00  '],
+            'auto-renew': ['1'],
+            'lock': ['0'],
+            'private': ['0'],
+            'nameservers': { 'nameserver': [] },
+            'contacts': {
+              'registrant': {
+                'fname': ['Test'],
+                'lname': ['User'],
+                'email': ['test@spacydate.com']
+              }
+            }
+          }]
+        }
+      };
+
+      mockEnomClient.makeRequest.mockResolvedValue(mockResponse);
+
+      const result = await domainInfoTool.execute({ domain: 'spacydate.com' });
+
+      expect(result.created_date).toBe('2020-01-15T15:45:30.000Z');
+      expect(result.expiration_date).toBe('2025-12-25T10:30:00.000Z');
     });
   });
 
