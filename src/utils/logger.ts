@@ -74,7 +74,7 @@ export class Logger {
     };
   }
 
-  private sanitizeContext(context: Record<string, any>, depth: number = 0, visited: WeakSet<object> = new WeakSet()): Record<string, any> {
+  private sanitizeContext(context: Record<string, any>, depth: number = 0, visited: WeakSet<object> = new WeakSet(), currentPath: object[] = []): Record<string, any> {
     // Prevent infinite recursion and DoS attacks
     if (depth > 5) {
       return { '[TRUNCATED]': 'Object too deeply nested for logging' };
@@ -89,18 +89,23 @@ export class Logger {
       } else if (typeof value === 'string') {
         sanitized[key] = sanitizeInput(value, 200);
       } else if (typeof value === 'object' && value !== null) {
-        // Check for circular references
-        if (visited.has(value)) {
+        // Check for true circular references (in current path)
+        if (currentPath.includes(value)) {
           sanitized[key] = '[CIRCULAR]';
+        } else if (visited.has(value)) {
+          // This is a shared reference, not circular
+          sanitized[key] = '[SHARED]';
         } else {
-          // Add to visited set and recurse
+          // Add to visited set and current path, then recurse
           visited.add(value);
+          currentPath.push(value);
           try {
-            sanitized[key] = this.sanitizeContext(value, depth + 1, visited);
+            sanitized[key] = this.sanitizeContext(value, depth + 1, visited, currentPath);
           } catch (error) {
             sanitized[key] = '[ERROR]';
           }
-          // Don't remove from visited - let it stay to catch circular refs
+          // Remove from current path but keep in visited
+          currentPath.pop();
         }
       } else {
         sanitized[key] = value;

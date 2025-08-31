@@ -413,7 +413,7 @@ export class InputValidator {
     return { errors, warnings };
   }
 
-  private static getObjectDepth(obj: any, depth: number = 0, visited: WeakSet<object> = new WeakSet(), currentPath: object[] = []): number {
+  private static getObjectDepth(obj: any, depth: number = 0, visited: WeakMap<object, number> = new WeakMap(), currentPath: object[] = []): number {
     if (depth > 10) return depth; // Prevent stack overflow
     
     if (obj === null || typeof obj !== 'object') {
@@ -427,14 +427,13 @@ export class InputValidator {
     
     // Check if we've seen this object before (shared reference, not circular)
     if (visited.has(obj)) {
-      // We've processed this object before, return its known depth
+      // We've processed this object before, return the cached depth calculation
       // This prevents infinite recursion on shared objects
-      return depth + 1; // Add 1 for this level
+      const cachedDepth = visited.get(obj)!;
+      return Math.max(depth, cachedDepth);
     }
     
-    visited.add(obj);
     currentPath.push(obj);
-
     let maxDepth = depth;
 
     if (Array.isArray(obj)) {
@@ -449,7 +448,10 @@ export class InputValidator {
       }
     }
 
-    // Remove from current path (but keep in visited for shared reference detection)
+    // Cache the calculated depth for this object
+    visited.set(obj, maxDepth);
+    
+    // Remove from current path
     currentPath.pop();
     return maxDepth;
   }

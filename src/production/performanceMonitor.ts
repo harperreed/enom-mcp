@@ -104,7 +104,13 @@ export class PerformanceMonitor {
     const startTime = Date.now();
     // Create collision-resistant ID using timestamp, process info, and atomic counter
     const processId = process.pid || 0;
+    
+    // Prevent counter overflow by resetting at safe limit
+    if (this.requestCounter >= Number.MAX_SAFE_INTEGER - 1) {
+      this.requestCounter = 0;
+    }
     const counter = ++this.requestCounter; // Atomic increment before use
+    
     const random = Math.floor(Math.random() * 0xFFFFFF).toString(16).padStart(6, '0');
     const requestId = `${toolName}-${startTime}-${processId}-${counter}-${random}`;
     

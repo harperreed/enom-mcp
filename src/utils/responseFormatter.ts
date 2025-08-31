@@ -236,64 +236,64 @@ export class ResponseFormatter {
 
   private static createJsonReplacer(): (key: string, value: any) => any {
     const seen = new WeakSet();
-    const pathStack: string[] = [];
+    const depthMap = new WeakMap();
 
     return function replacer(this: any, key: string, value: any): any {
-      // Track current path for depth calculation
-      if (key !== '') {
-        // We're processing a property, add to path
-        pathStack.push(key);
-      }
-
-      // Check depth limit based on path stack
-      if (pathStack.length > ResponseFormatter.JSON_REPLACER_MAX_DEPTH) {
-        pathStack.pop(); // Clean up before returning
-        return '[Too deep]';
-      }
-
       if (value === null || value === undefined) {
-        if (key !== '') pathStack.pop(); // Clean up path
         return value;
       }
 
-      // Handle circular references
+      // Handle circular references and depth tracking for objects
       if (typeof value === 'object') {
         if (seen.has(value)) {
-          if (key !== '') pathStack.pop(); // Clean up path
           return '[Circular]';
         }
+        
+        // Calculate depth by traversing up the prototype chain of 'this'
+        let depth = 0;
+        let current = this;
+        while (current && current !== value && depth < ResponseFormatter.JSON_REPLACER_MAX_DEPTH + 2) {
+          depth++;
+          // Try to find parent in the object chain
+          const parent = Object.getPrototypeOf(current);
+          if (parent === Object.prototype || parent === Array.prototype || !parent) break;
+          current = parent;
+        }
+        
+        // Simple heuristic: if we have many nested objects, we're probably deep
+        if (key !== '' && typeof this === 'object') {
+          const parentDepth = depthMap.get(this) || 0;
+          const currentDepth = parentDepth + 1;
+          depthMap.set(value, currentDepth);
+          
+          if (currentDepth > ResponseFormatter.JSON_REPLACER_MAX_DEPTH) {
+            return '[Too deep]';
+          }
+        }
+        
         seen.add(value);
       }
 
       // Convert functions to string representation
       if (typeof value === 'function') {
-        if (key !== '') pathStack.pop(); // Clean up path
         return '[Function]';
       }
 
       // Convert symbols to string representation
       if (typeof value === 'symbol') {
-        if (key !== '') pathStack.pop(); // Clean up path
         return '[Symbol]';
       }
 
       // Handle special number values
       if (typeof value === 'number') {
         if (!isFinite(value)) {
-          if (key !== '') pathStack.pop(); // Clean up path
           return null;
         }
       }
 
       // Handle BigInt
       if (typeof value === 'bigint') {
-        if (key !== '') pathStack.pop(); // Clean up path
         return value.toString();
-      }
-
-      // Clean up path for non-object values
-      if (key !== '' && typeof value !== 'object') {
-        pathStack.pop();
       }
 
       return value;
