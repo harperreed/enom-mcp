@@ -236,55 +236,64 @@ export class ResponseFormatter {
 
   private static createJsonReplacer(): (key: string, value: any) => any {
     const seen = new WeakSet();
-    const parents: any[] = [];
+    const pathStack: string[] = [];
 
-    return function replacer(key: string, value: any): any {
-      // Track recursion depth using parents array
-      if (parents.length > ResponseFormatter.JSON_REPLACER_MAX_DEPTH) {
+    return function replacer(this: any, key: string, value: any): any {
+      // Track current path for depth calculation
+      if (key !== '') {
+        // We're processing a property, add to path
+        pathStack.push(key);
+      }
+
+      // Check depth limit based on path stack
+      if (pathStack.length > ResponseFormatter.JSON_REPLACER_MAX_DEPTH) {
+        pathStack.pop(); // Clean up before returning
         return '[Too deep]';
       }
 
       if (value === null || value === undefined) {
+        if (key !== '') pathStack.pop(); // Clean up path
         return value;
       }
 
       // Handle circular references
       if (typeof value === 'object') {
         if (seen.has(value)) {
+          if (key !== '') pathStack.pop(); // Clean up path
           return '[Circular]';
         }
-        
-        // Add to seen set and parents stack
         seen.add(value);
-        parents.push(value);
       }
 
       // Convert functions to string representation
       if (typeof value === 'function') {
+        if (key !== '') pathStack.pop(); // Clean up path
         return '[Function]';
       }
 
       // Convert symbols to string representation
       if (typeof value === 'symbol') {
+        if (key !== '') pathStack.pop(); // Clean up path
         return '[Symbol]';
       }
 
       // Handle special number values
       if (typeof value === 'number') {
         if (!isFinite(value)) {
+          if (key !== '') pathStack.pop(); // Clean up path
           return null;
         }
       }
 
       // Handle BigInt
       if (typeof value === 'bigint') {
+        if (key !== '') pathStack.pop(); // Clean up path
         return value.toString();
       }
 
-      // Clean up tracking when done with this value
-      if (typeof value === 'object' && parents[parents.length - 1] === value) {
-        parents.pop();
-        seen.delete(value);
+      // Clean up path for non-object values
+      if (key !== '' && typeof value !== 'object') {
+        pathStack.pop();
       }
 
       return value;

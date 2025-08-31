@@ -413,29 +413,45 @@ export class InputValidator {
     return { errors, warnings };
   }
 
-  private static getObjectDepth(obj: any, depth: number = 0, visited: WeakSet<object> = new WeakSet()): number {
+  private static getObjectDepth(obj: any, depth: number = 0, visited: WeakSet<object> = new WeakSet(), currentPath: object[] = []): number {
     if (depth > 10) return depth; // Prevent stack overflow
     
     if (obj === null || typeof obj !== 'object') {
       return depth;
     }
 
-    // Check for circular references
+    // Check for circular references in current path
+    if (currentPath.includes(obj)) {
+      return depth; // Don't recurse into circular references in current path
+    }
+    
+    // Check if we've seen this object before (shared reference, not circular)
     if (visited.has(obj)) {
-      return depth; // Don't recurse into circular references
+      // We've processed this object before, return its known depth
+      // This prevents infinite recursion on shared objects
+      return depth + 1; // Add 1 for this level
     }
+    
     visited.add(obj);
+    currentPath.push(obj);
 
-    try {
-      if (Array.isArray(obj)) {
-        return Math.max(depth, ...obj.map(item => this.getObjectDepth(item, depth + 1, visited)));
+    let maxDepth = depth;
+
+    if (Array.isArray(obj)) {
+      for (const item of obj) {
+        const itemDepth = this.getObjectDepth(item, depth + 1, visited, currentPath);
+        maxDepth = Math.max(maxDepth, itemDepth);
       }
-
-      const depths = Object.values(obj).map(value => this.getObjectDepth(value, depth + 1, visited));
-      return Math.max(depth, ...depths);
-    } finally {
-      visited.delete(obj); // Clean up to allow reuse in other branches
+    } else {
+      for (const value of Object.values(obj)) {
+        const valueDepth = this.getObjectDepth(value, depth + 1, visited, currentPath);
+        maxDepth = Math.max(maxDepth, valueDepth);
+      }
     }
+
+    // Remove from current path (but keep in visited for shared reference detection)
+    currentPath.pop();
+    return maxDepth;
   }
 
   private static estimateInputSize(input: any): number {

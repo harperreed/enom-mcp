@@ -31,13 +31,13 @@ describe('PerformanceMonitor', () => {
     });
 
     test('should track concurrent requests', async () => {
-      const startTime1 = performanceMonitor.startRequest('check_domain');
-      const startTime2 = performanceMonitor.startRequest('register_domain');
+      const requestId1 = performanceMonitor.startRequest('check_domain');
+      const requestId2 = performanceMonitor.startRequest('register_domain');
 
       const metrics = performanceMonitor.getMetrics();
       expect(metrics.concurrentRequests).toBe(2);
 
-      performanceMonitor.endRequest('check_domain', startTime1, true);
+      performanceMonitor.endRequest(requestId1, true);
 
       const metricsAfter = performanceMonitor.getMetrics();
       expect(metricsAfter.concurrentRequests).toBe(1);
@@ -45,17 +45,17 @@ describe('PerformanceMonitor', () => {
 
     test('should track peak concurrent requests', async () => {
       // Start 5 concurrent requests
-      const startTimes = [];
+      const requestIds = [];
       for (let i = 0; i < 5; i++) {
-        startTimes.push(performanceMonitor.startRequest('check_domain'));
+        requestIds.push(performanceMonitor.startRequest('check_domain'));
       }
 
       const metrics = performanceMonitor.getMetrics();
       expect(metrics.peakConcurrentRequests).toBe(5);
 
       // End all requests
-      startTimes.forEach(startTime => {
-        performanceMonitor.endRequest('check_domain', startTime, true);
+      requestIds.forEach(requestId => {
+        performanceMonitor.endRequest(requestId, true);
       });
 
       // Peak should still be 5
@@ -74,7 +74,7 @@ describe('PerformanceMonitor', () => {
       // Simulate 500ms request
       jest.advanceTimersByTime(500);
       
-      performanceMonitor.endRequest('check_domain', startTime, true);
+      performanceMonitor.endRequest(startTime, true);
 
       const toolMetrics = performanceMonitor.getToolMetrics();
       expect(toolMetrics['check_domain'].totalResponseTime).toBe(500);
@@ -89,12 +89,12 @@ describe('PerformanceMonitor', () => {
       // First request - 100ms
       let startTime = performanceMonitor.startRequest('check_domain');
       jest.advanceTimersByTime(100);
-      performanceMonitor.endRequest('check_domain', startTime, true);
+      performanceMonitor.endRequest(startTime, true);
 
       // Second request - 300ms
       startTime = performanceMonitor.startRequest('check_domain');
       jest.advanceTimersByTime(300);
-      performanceMonitor.endRequest('check_domain', startTime, true);
+      performanceMonitor.endRequest(startTime, true);
 
       const toolMetrics = performanceMonitor.getToolMetrics();
       expect(toolMetrics['check_domain'].averageResponseTime).toBe(200); // (100 + 300) / 2
@@ -108,12 +108,12 @@ describe('PerformanceMonitor', () => {
       // Fast request
       let startTime = performanceMonitor.startRequest('check_domain');
       jest.advanceTimersByTime(100);
-      performanceMonitor.endRequest('check_domain', startTime, true);
+      performanceMonitor.endRequest(startTime, true);
 
       // Slow request
       startTime = performanceMonitor.startRequest('check_domain');
       jest.advanceTimersByTime(2000);
-      performanceMonitor.endRequest('check_domain', startTime, true);
+      performanceMonitor.endRequest(startTime, true);
 
       const toolMetrics = performanceMonitor.getToolMetrics();
       expect(toolMetrics['check_domain'].slowestRequest).toBe(2000);
@@ -128,9 +128,9 @@ describe('PerformanceMonitor', () => {
       const startTime2 = performanceMonitor.startRequest('check_domain');
       const startTime3 = performanceMonitor.startRequest('register_domain');
 
-      performanceMonitor.endRequest('check_domain', startTime1, true);  // success
-      performanceMonitor.endRequest('check_domain', startTime2, false); // error
-      performanceMonitor.endRequest('register_domain', startTime3, false); // error
+      performanceMonitor.endRequest(startTime1, true);  // success
+      performanceMonitor.endRequest(startTime2, false); // error
+      performanceMonitor.endRequest(startTime3, false); // error
 
       const toolMetrics = performanceMonitor.getToolMetrics();
       expect(toolMetrics['check_domain'].errorCount).toBe(1);
@@ -146,9 +146,9 @@ describe('PerformanceMonitor', () => {
       const startTime2 = performanceMonitor.startRequest('check_domain');
       const startTime3 = performanceMonitor.startRequest('check_domain');
 
-      performanceMonitor.endRequest('check_domain', startTime1, true);
-      performanceMonitor.endRequest('check_domain', startTime2, true);
-      performanceMonitor.endRequest('check_domain', startTime3, false);
+      performanceMonitor.endRequest(startTime1, true);
+      performanceMonitor.endRequest(startTime2, true);
+      performanceMonitor.endRequest(startTime3, false);
 
       const toolMetrics = performanceMonitor.getToolMetrics();
       expect(toolMetrics['check_domain'].errorRate).toBeCloseTo(0.333, 2); // 1/3
@@ -233,7 +233,7 @@ describe('PerformanceMonitor', () => {
       for (let i = 0; i < 10; i++) {
         const startTime = performanceMonitor.startRequest('check_domain');
         // Simulate short response time
-        performanceMonitor.endRequest('check_domain', startTime + 100, true);
+        performanceMonitor.endRequest(startTime, true);
       }
 
       const health = performanceMonitor.getHealthScore();
@@ -245,7 +245,7 @@ describe('PerformanceMonitor', () => {
       // Bad scenario - high error rate
       for (let i = 0; i < 10; i++) {
         const startTime = performanceMonitor.startRequest('check_domain');
-        performanceMonitor.endRequest('check_domain', startTime + 100, false); // All errors
+        performanceMonitor.endRequest(startTime, false); // All errors
       }
 
       const health = performanceMonitor.getHealthScore();
@@ -255,11 +255,16 @@ describe('PerformanceMonitor', () => {
     });
 
     test('should detect degraded performance', async () => {
+      jest.useFakeTimers();
+      
       // Slow responses
       for (let i = 0; i < 10; i++) {
         const startTime = performanceMonitor.startRequest('check_domain');
-        performanceMonitor.endRequest('check_domain', startTime + 5000, true); // 5s responses
+        jest.advanceTimersByTime(5000); // Simulate 5s delay
+        performanceMonitor.endRequest(startTime, true); // 5s responses
       }
+      
+      jest.useRealTimers();
 
       const health = performanceMonitor.getHealthScore();
       expect(health.score).toBeLessThan(0.8);
@@ -272,7 +277,7 @@ describe('PerformanceMonitor', () => {
     test('should reset metrics correctly', async () => {
       // Generate some metrics
       const startTime = performanceMonitor.startRequest('check_domain');
-      performanceMonitor.endRequest('check_domain', startTime, false);
+      performanceMonitor.endRequest(startTime, false);
       performanceMonitor.recordRateLimitHit('check_domain', 'global_limit');
 
       let metrics = performanceMonitor.getMetrics();
@@ -295,7 +300,7 @@ describe('PerformanceMonitor', () => {
 
       // Create some metrics
       const startTime = performanceMonitor.startRequest('check_domain');
-      performanceMonitor.endRequest('check_domain', startTime, true);
+      performanceMonitor.endRequest(startTime, true);
 
       let metrics = performanceMonitor.getMetrics();
       expect(metrics.totalRequests).toBe(1);

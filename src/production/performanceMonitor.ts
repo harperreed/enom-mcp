@@ -56,6 +56,7 @@ export class PerformanceMonitor {
   private startTime: number;
   private memoryLeakDetected: boolean = false;
   private cleanupInterval: NodeJS.Timeout;
+  private requestCounter: number = 0;
 
   constructor() {
     this.startTime = Date.now();
@@ -101,7 +102,11 @@ export class PerformanceMonitor {
 
   startRequest(toolName: string): string {
     const startTime = Date.now();
-    const requestId = `${toolName}-${startTime}-${Math.random()}`;
+    // Create collision-resistant ID using timestamp, process info, and atomic counter
+    const processId = process.pid || 0;
+    const counter = ++this.requestCounter; // Atomic increment before use
+    const random = Math.floor(Math.random() * 0xFFFFFF).toString(16).padStart(6, '0');
+    const requestId = `${toolName}-${startTime}-${processId}-${counter}-${random}`;
     
     this.activeRequests.set(requestId, {
       startTime,
@@ -274,7 +279,10 @@ export class PerformanceMonitor {
 
     // Check error rate (penalize if >10%)
     const errorRate = this.metrics.totalRequests > 0 ? this.metrics.totalErrors / this.metrics.totalRequests : 0;
-    if (errorRate > 0.1) {
+    if (errorRate > 0.5) {
+      score -= 0.6; // Severe penalty for >50% error rate
+      issues.push('High error rate');
+    } else if (errorRate > 0.1) {
       score -= 0.4;
       issues.push('High error rate');
     } else if (errorRate > 0.05) {

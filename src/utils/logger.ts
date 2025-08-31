@@ -74,7 +74,12 @@ export class Logger {
     };
   }
 
-  private sanitizeContext(context: Record<string, any>): Record<string, any> {
+  private sanitizeContext(context: Record<string, any>, depth: number = 0, visited: WeakSet<object> = new WeakSet()): Record<string, any> {
+    // Prevent infinite recursion and DoS attacks
+    if (depth > 5) {
+      return { '[TRUNCATED]': 'Object too deeply nested for logging' };
+    }
+    
     const sanitized: Record<string, any> = {};
     
     for (const [key, value] of Object.entries(context)) {
@@ -84,7 +89,19 @@ export class Logger {
       } else if (typeof value === 'string') {
         sanitized[key] = sanitizeInput(value, 200);
       } else if (typeof value === 'object' && value !== null) {
-        sanitized[key] = this.sanitizeContext(value);
+        // Check for circular references
+        if (visited.has(value)) {
+          sanitized[key] = '[CIRCULAR]';
+        } else {
+          // Add to visited set and recurse
+          visited.add(value);
+          try {
+            sanitized[key] = this.sanitizeContext(value, depth + 1, visited);
+          } catch (error) {
+            sanitized[key] = '[ERROR]';
+          }
+          // Don't remove from visited - let it stay to catch circular refs
+        }
       } else {
         sanitized[key] = value;
       }

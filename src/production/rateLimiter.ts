@@ -47,18 +47,33 @@ export class RateLimiter {
   }
 
   async checkLimit(clientId: string, toolName: string): Promise<RateLimitResult> {
-    // Validate inputs
+    // Validate inputs with enhanced security checks
     if (typeof clientId !== 'string') {
       throw new Error('Client ID must be a string');
     }
     if (clientId.trim() === '') {
       throw new Error('Client ID cannot be empty');
     }
+    if (clientId.length > 128) {
+      throw new Error('Client ID too long (max 128 characters)');
+    }
+    // Validate client ID contains only safe characters
+    if (!/^[a-zA-Z0-9._-]+$/.test(clientId)) {
+      throw new Error('Client ID contains invalid characters (only alphanumeric, dots, dashes, underscores allowed)');
+    }
+    
     if (typeof toolName !== 'string') {
       throw new Error('Tool name must be a string');
     }
     if (toolName.trim() === '') {
       throw new Error('Tool name cannot be empty');
+    }
+    if (toolName.length > 64) {
+      throw new Error('Tool name too long (max 64 characters)');
+    }
+    // Validate tool name contains only safe characters
+    if (!/^[a-zA-Z0-9_-]+$/.test(toolName)) {
+      throw new Error('Tool name contains invalid characters (only alphanumeric, dashes, underscores allowed)');
     }
 
     const now = Date.now();

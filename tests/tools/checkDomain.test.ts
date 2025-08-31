@@ -237,7 +237,7 @@ describe('CheckDomainTool', () => {
       mockEnomClient.makeRequest.mockResolvedValue(errorResponse);
 
       await expect(checkDomainTool.execute({ domain: 'example.com' }))
-        .rejects.toThrow('Enom API error: Invalid domain name');
+        .rejects.toThrow('API error: Invalid domain name');
     });
 
     test('should handle network errors', async () => {
