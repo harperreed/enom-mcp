@@ -49,7 +49,7 @@ describe('MCP Server', () => {
     // Test tool registration
     const tools = server.getRegisteredTools();
     expect(tools).toBeDefined();
-    expect(tools).toHaveLength(6);
+    expect(tools).toHaveLength(7);
     
     // Check for check_domain tool
     const checkDomainTool = tools.find(tool => tool.name === 'check_domain');

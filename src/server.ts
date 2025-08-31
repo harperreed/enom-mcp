@@ -12,6 +12,7 @@ import { RegisterDomainTool } from './tools/registerDomain';
 import { ListDomainsTool } from './tools/listDomains';
 import { ManageDnsTool } from './tools/manageDns';
 import { UpdateNameserversTool } from './tools/updateNameservers';
+import { RenewDomainTool } from './tools/renewDomain';
 
 export class McpServer {
   private server: Server;
@@ -24,6 +25,7 @@ export class McpServer {
   private listDomainsTool: ListDomainsTool;
   private manageDnsTool: ManageDnsTool;
   private updateNameserversTool: UpdateNameserversTool;
+  private renewDomainTool: RenewDomainTool;
   private serverRunning: boolean = false;
 
   constructor(config?: Config) {
@@ -35,6 +37,7 @@ export class McpServer {
     this.listDomainsTool = new ListDomainsTool(this.enomClient);
     this.manageDnsTool = new ManageDnsTool(this.enomClient);
     this.updateNameserversTool = new UpdateNameserversTool(this.enomClient);
+    this.renewDomainTool = new RenewDomainTool(this.enomClient);
     
     this.server = new Server(
       {
@@ -61,7 +64,8 @@ export class McpServer {
           this.registerDomainTool.getDefinition(),
           this.listDomainsTool.getDefinition(),
           this.manageDnsTool.getDefinition(),
-          this.updateNameserversTool.getDefinition()
+          this.updateNameserversTool.getDefinition(),
+          this.renewDomainTool.getDefinition()
         ]
       };
     });
@@ -125,6 +129,15 @@ export class McpServer {
             }]
           };
 
+        case 'renew_domain':
+          const renewResult = await this.renewDomainTool.execute(args || {});
+          return {
+            content: [{
+              type: 'text',
+              text: JSON.stringify(renewResult, null, 2)
+            }]
+          };
+
         default:
           throw new Error(`Tool not found: ${name}`);
       }
@@ -165,7 +178,8 @@ export class McpServer {
       this.registerDomainTool.getDefinition(),
       this.listDomainsTool.getDefinition(),
       this.manageDnsTool.getDefinition(),
-      this.updateNameserversTool.getDefinition()
+      this.updateNameserversTool.getDefinition(),
+      this.renewDomainTool.getDefinition()
     ];
   }
 
@@ -177,7 +191,8 @@ export class McpServer {
         this.registerDomainTool.getDefinition(),
         this.listDomainsTool.getDefinition(),
         this.manageDnsTool.getDefinition(),
-        this.updateNameserversTool.getDefinition()
+        this.updateNameserversTool.getDefinition(),
+        this.renewDomainTool.getDefinition()
       ]
     };
   }
@@ -235,6 +250,15 @@ export class McpServer {
           content: [{
             type: 'text',
             text: JSON.stringify(nameserversResult, null, 2)
+          }]
+        };
+
+      case 'renew_domain':
+        const renewResult = await this.renewDomainTool.execute(args || {});
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify(renewResult, null, 2)
           }]
         };
 
