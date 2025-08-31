@@ -3,6 +3,7 @@
 
 import { EnomClient } from '../api/client';
 import { validateDomainName, normalizeDomainName, getDomainParts, isSupportedTLD } from '../utils/validation';
+import { extractFieldValue } from '../utils/xmlParsing';
 
 export interface DomainInfoRequest {
   domain: string;
@@ -159,13 +160,13 @@ export class DomainInfoTool {
       throw new Error('Invalid domain data format in API response');
     }
     
-    const domain = this.extractFieldValue(domainData, 'domain');
-    const status = this.extractFieldValue(domainData, 'status');
-    const registrationDate = this.extractFieldValue(domainData, 'registration-date');
-    const expirationDate = this.extractFieldValue(domainData, 'expiration-date');
-    const autoRenew = this.extractFieldValue(domainData, 'auto-renew');
-    const locked = this.extractFieldValue(domainData, 'lock');
-    const privacy = this.extractFieldValue(domainData, 'private');
+    const domain = extractFieldValue(domainData, 'domain');
+    const status = extractFieldValue(domainData, 'status');
+    const registrationDate = extractFieldValue(domainData, 'registration-date');
+    const expirationDate = extractFieldValue(domainData, 'expiration-date');
+    const autoRenew = extractFieldValue(domainData, 'auto-renew');
+    const locked = extractFieldValue(domainData, 'lock');
+    const privacy = extractFieldValue(domainData, 'private');
     
     return {
       domain: domain || expectedDomain,
@@ -179,22 +180,6 @@ export class DomainInfoTool {
       registrant: this.parseRegistrantInfo(domainData),
       dns_records: this.parseDnsRecords(domainData)
     };
-  }
-
-  private extractFieldValue(data: any, fieldName: string): string | null {
-    const field = data[fieldName];
-    if (field && Array.isArray(field) && field.length > 0) {
-      const value = field[0];
-      // Ensure the value is a string
-      if (typeof value === 'string') {
-        return value;
-      }
-      // Convert to string if it's a number or boolean
-      if (typeof value === 'number' || typeof value === 'boolean') {
-        return String(value);
-      }
-    }
-    return null;
   }
 
   private normalizeStatus(status: string | null): string {
@@ -274,17 +259,17 @@ export class DomainInfoTool {
     const contacts = domainData['contacts'];
     const registrant = contacts && contacts['registrant'] ? contacts['registrant'] : {};
     
-    const firstName = this.extractFieldValue(registrant, 'fname');
-    const lastName = this.extractFieldValue(registrant, 'lname');
-    const organization = this.extractFieldValue(registrant, 'org');
-    const address1 = this.extractFieldValue(registrant, 'address');
-    const address2 = this.extractFieldValue(registrant, 'address2');
-    const city = this.extractFieldValue(registrant, 'city');
-    const state = this.extractFieldValue(registrant, 'state');
-    const postalCode = this.extractFieldValue(registrant, 'postalcode');
-    const country = this.extractFieldValue(registrant, 'country');
-    const phone = this.extractFieldValue(registrant, 'phone');
-    const email = this.extractFieldValue(registrant, 'email');
+    const firstName = extractFieldValue(registrant, 'fname');
+    const lastName = extractFieldValue(registrant, 'lname');
+    const organization = extractFieldValue(registrant, 'org');
+    const address1 = extractFieldValue(registrant, 'address');
+    const address2 = extractFieldValue(registrant, 'address2');
+    const city = extractFieldValue(registrant, 'city');
+    const state = extractFieldValue(registrant, 'state');
+    const postalCode = extractFieldValue(registrant, 'postalcode');
+    const country = extractFieldValue(registrant, 'country');
+    const phone = extractFieldValue(registrant, 'phone');
+    const email = extractFieldValue(registrant, 'email');
     
     // Combine address lines if both exist
     let fullAddress = address1;
@@ -316,10 +301,10 @@ export class DomainInfoTool {
       for (const record of dnsData['record']) {
         if (!record || typeof record !== 'object') continue;
         
-        const name = this.extractFieldValue(record, 'name');
-        const type = this.extractFieldValue(record, 'type');
-        const address = this.extractFieldValue(record, 'address');
-        const ttlStr = this.extractFieldValue(record, 'ttl');
+        const name = extractFieldValue(record, 'name');
+        const type = extractFieldValue(record, 'type');
+        const address = extractFieldValue(record, 'address');
+        const ttlStr = extractFieldValue(record, 'ttl');
         
         if (name && type && address) {
           let ttl = 300; // Default TTL

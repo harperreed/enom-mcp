@@ -432,6 +432,8 @@ describe('ListDomainsTool', () => {
       expect(result.domains[0].domain).toBe('incomplete.com');
       expect(result.domains[0].status).toBe('unknown');
       expect(result.domains[0].auto_renew).toBe(false);
+      // Should have a far-future date for unknown expiration
+      expect(new Date(result.domains[0].expiration_date).getFullYear()).toBeGreaterThan(2100);
     });
   });
 

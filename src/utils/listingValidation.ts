@@ -100,6 +100,11 @@ export function mapEnomStatusToStandard(enomStatus: string): string {
 }
 
 export function calculatePagination(page: number, perPage: number, total: number): PaginationInfo {
+  // Defensive check to prevent division by zero
+  if (perPage <= 0) {
+    throw new Error('Per page must be greater than 0');
+  }
+  
   const pages = Math.ceil(total / perPage);
   
   return {
@@ -112,8 +117,10 @@ export function calculatePagination(page: number, perPage: number, total: number
 
 export function parseDomainDate(dateString: string | null): string {
   if (!dateString || dateString.trim() === '') {
-    // Return a default date if none provided
-    return new Date().toISOString();
+    // Return a far-future date to indicate unknown expiration
+    const farFuture = new Date();
+    farFuture.setFullYear(farFuture.getFullYear() + 100);
+    return farFuture.toISOString();
   }
   
   try {
@@ -126,12 +133,18 @@ export function parseDomainDate(dateString: string | null): string {
     
     const date = new Date(normalizedDate);
     if (isNaN(date.getTime())) {
-      return new Date().toISOString();
+      // Return far-future date for invalid dates
+      const farFuture = new Date();
+      farFuture.setFullYear(farFuture.getFullYear() + 100);
+      return farFuture.toISOString();
     }
     
     return date.toISOString();
   } catch (error) {
-    return new Date().toISOString();
+    // Return far-future date for parsing errors
+    const farFuture = new Date();
+    farFuture.setFullYear(farFuture.getFullYear() + 100);
+    return farFuture.toISOString();
   }
 }
 

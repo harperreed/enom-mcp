@@ -14,6 +14,7 @@ import {
   parseDomainDate,
   parseBoolean
 } from '../utils/listingValidation';
+import { extractFieldValue } from '../utils/xmlParsing';
 
 export interface ListDomainsRequest extends ListingOptions {}
 
@@ -148,8 +149,14 @@ export class ListDomainsTool {
     const domainData = getDomainsList[0];
     
     // Extract total count
-    const totalCount = this.extractFieldValue(domainData, 'Count');
-    const total = totalCount ? parseInt(totalCount, 10) : 0;
+    const totalCount = extractFieldValue(domainData, 'Count');
+    let total = 0;
+    if (totalCount && totalCount.trim() !== '') {
+      const parsedTotal = parseInt(totalCount.trim(), 10);
+      if (!isNaN(parsedTotal) && parsedTotal >= 0) {
+        total = parsedTotal;
+      }
+    }
     
     // Extract domains array
     const domainsArray = domainData['Domain'];
@@ -159,10 +166,10 @@ export class ListDomainsTool {
       for (const domainEntry of domainsArray) {
         if (!domainEntry || typeof domainEntry !== 'object') continue;
         
-        const domain = this.extractFieldValue(domainEntry, 'Domain');
-        const status = this.extractFieldValue(domainEntry, 'Status');
-        const expiration = this.extractFieldValue(domainEntry, 'Expiration');
-        const autoRenew = this.extractFieldValue(domainEntry, 'AutoRenew');
+        const domain = extractFieldValue(domainEntry, 'Domain');
+        const status = extractFieldValue(domainEntry, 'Status');
+        const expiration = extractFieldValue(domainEntry, 'Expiration');
+        const autoRenew = extractFieldValue(domainEntry, 'AutoRenew');
         
         if (domain) {
           domains.push({
@@ -176,19 +183,5 @@ export class ListDomainsTool {
     }
     
     return { domains, total };
-  }
-
-  private extractFieldValue(data: any, fieldName: string): string | null {
-    const field = data[fieldName];
-    if (field && Array.isArray(field) && field.length > 0) {
-      const value = field[0];
-      if (typeof value === 'string') {
-        return value;
-      }
-      if (typeof value === 'number' || typeof value === 'boolean') {
-        return String(value);
-      }
-    }
-    return null;
   }
 }
