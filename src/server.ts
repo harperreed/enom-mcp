@@ -11,6 +11,7 @@ import { DomainInfoTool } from './tools/domainInfo';
 import { RegisterDomainTool } from './tools/registerDomain';
 import { ListDomainsTool } from './tools/listDomains';
 import { ManageDnsTool } from './tools/manageDns';
+import { UpdateNameserversTool } from './tools/updateNameservers';
 
 export class McpServer {
   private server: Server;
@@ -22,6 +23,7 @@ export class McpServer {
   private registerDomainTool: RegisterDomainTool;
   private listDomainsTool: ListDomainsTool;
   private manageDnsTool: ManageDnsTool;
+  private updateNameserversTool: UpdateNameserversTool;
   private serverRunning: boolean = false;
 
   constructor(config?: Config) {
@@ -32,6 +34,7 @@ export class McpServer {
     this.registerDomainTool = new RegisterDomainTool(this.enomClient);
     this.listDomainsTool = new ListDomainsTool(this.enomClient);
     this.manageDnsTool = new ManageDnsTool(this.enomClient);
+    this.updateNameserversTool = new UpdateNameserversTool(this.enomClient);
     
     this.server = new Server(
       {
@@ -57,7 +60,8 @@ export class McpServer {
           this.domainInfoTool.getDefinition(),
           this.registerDomainTool.getDefinition(),
           this.listDomainsTool.getDefinition(),
-          this.manageDnsTool.getDefinition()
+          this.manageDnsTool.getDefinition(),
+          this.updateNameserversTool.getDefinition()
         ]
       };
     });
@@ -112,6 +116,15 @@ export class McpServer {
             }]
           };
 
+        case 'update_nameservers':
+          const nameserversResult = await this.updateNameserversTool.execute(args || {});
+          return {
+            content: [{
+              type: 'text',
+              text: JSON.stringify(nameserversResult, null, 2)
+            }]
+          };
+
         default:
           throw new Error(`Tool not found: ${name}`);
       }
@@ -151,7 +164,8 @@ export class McpServer {
       this.domainInfoTool.getDefinition(),
       this.registerDomainTool.getDefinition(),
       this.listDomainsTool.getDefinition(),
-      this.manageDnsTool.getDefinition()
+      this.manageDnsTool.getDefinition(),
+      this.updateNameserversTool.getDefinition()
     ];
   }
 
@@ -162,7 +176,8 @@ export class McpServer {
         this.domainInfoTool.getDefinition(),
         this.registerDomainTool.getDefinition(),
         this.listDomainsTool.getDefinition(),
-        this.manageDnsTool.getDefinition()
+        this.manageDnsTool.getDefinition(),
+        this.updateNameserversTool.getDefinition()
       ]
     };
   }
@@ -211,6 +226,15 @@ export class McpServer {
           content: [{
             type: 'text',
             text: JSON.stringify(dnsResult, null, 2)
+          }]
+        };
+
+      case 'update_nameservers':
+        const nameserversResult = await this.updateNameserversTool.execute(args || {});
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify(nameserversResult, null, 2)
           }]
         };
 
