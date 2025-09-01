@@ -50,6 +50,11 @@ export function validateDomainName(domain: string): boolean {
     return false;
   }
 
+  // Cannot contain consecutive hyphens
+  if (domain.includes('--')) {
+    return false;
+  }
+
   // Cannot contain spaces or underscores
   if (domain.includes(' ') || domain.includes('_')) {
     return false;
