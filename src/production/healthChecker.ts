@@ -89,7 +89,7 @@ export class HealthChecker {
   async getHealthStatus(options?: { timeout?: number }): Promise<HealthStatus> {
     const startTime = Date.now();
     const timeout = options?.timeout || 5000;
-    
+
     // Run health checks in parallel with timeout
     const checkPromises = {
       api_connectivity: this.checkApiConnectivity(timeout),
@@ -127,7 +127,7 @@ export class HealthChecker {
     let failCount = 0;
     let warnCount = 0;
 
-    Object.values(checks).forEach(check => {
+    Object.values(checks).forEach((check) => {
       if (check.status === 'fail') {
         failCount++;
         score -= 0.3;
@@ -169,7 +169,7 @@ export class HealthChecker {
 
   async getDetailedHealth(): Promise<DetailedHealth> {
     const health = await this.getHealthStatus();
-    
+
     const system = {
       nodeVersion: process.version,
       platform: os.platform(),
@@ -178,8 +178,11 @@ export class HealthChecker {
       cpuUsage: process.cpuUsage()
     };
 
-    const metrics = this.performanceMonitor.getMetrics();
-    
+    const metrics = {
+      ...this.performanceMonitor.getMetrics(),
+      toolMetrics: this.performanceMonitor.getToolMetrics()
+    };
+
     // Test API connectivity for dependencies
     let apiStatus: 'healthy' | 'unhealthy' = 'unhealthy';
     let apiResponseTime = 0;
@@ -213,7 +216,7 @@ export class HealthChecker {
   async checkReadiness(): Promise<ReadinessCheck> {
     const health = await this.getHealthStatus();
     const criticalChecks = ['api_connectivity', 'memory_usage'];
-    
+
     const failedChecks: string[] = [];
     let ready = true;
 
@@ -254,7 +257,7 @@ export class HealthChecker {
       };
     }
 
-    const scores = this.healthHistory.map(entry => entry.score);
+    const scores = this.healthHistory.map((entry) => entry.score);
     const averageScore = scores.reduce((a, b) => a + b, 0) / scores.length;
 
     // Determine trend by comparing first half vs second half
@@ -263,10 +266,10 @@ export class HealthChecker {
       const midpoint = Math.floor(this.healthHistory.length / 2);
       const firstHalf = scores.slice(0, midpoint);
       const secondHalf = scores.slice(midpoint);
-      
+
       const firstAvg = firstHalf.reduce((a, b) => a + b, 0) / firstHalf.length;
       const secondAvg = secondHalf.reduce((a, b) => a + b, 0) / secondHalf.length;
-      
+
       if (secondAvg > firstAvg + 0.1) {
         trend = 'improving';
       } else if (secondAvg < firstAvg - 0.1) {
@@ -277,8 +280,8 @@ export class HealthChecker {
     // Find recent issues (last 10 entries with status != healthy)
     const recentIssues = this.healthHistory
       .slice(-10)
-      .filter(entry => entry.status !== 'healthy')
-      .map(entry => `${entry.status} at ${entry.timestamp}`);
+      .filter((entry) => entry.status !== 'healthy')
+      .map((entry) => `${entry.status} at ${entry.timestamp}`);
 
     return {
       averageScore,
@@ -290,10 +293,13 @@ export class HealthChecker {
   private async checkApiConnectivity(timeout: number): Promise<HealthCheck> {
     try {
       const startTime = Date.now();
-      
+
       let timeoutHandle: NodeJS.Timeout | undefined;
       const timeoutPromise = new Promise((_, reject) => {
-        timeoutHandle = setTimeout(() => reject(new Error('API connectivity check timeout')), timeout);
+        timeoutHandle = setTimeout(
+          () => reject(new Error('API connectivity check timeout')),
+          timeout
+        );
       });
 
       const apiCall = this.enumClient.makeRequest('Check', {
@@ -301,7 +307,7 @@ export class HealthChecker {
       });
 
       const response = await Promise.race([apiCall, timeoutPromise]);
-      
+
       // Clear timeout if API call completed first
       if (timeoutHandle) clearTimeout(timeoutHandle);
       const responseTime = Date.now() - startTime;
@@ -310,7 +316,7 @@ export class HealthChecker {
       if (response && typeof response === 'object' && 'interface-response' in response) {
         const interfaceResponse = (response as any)['interface-response'];
         const errCount = parseInt(interfaceResponse.ErrCount?.[0] || '1');
-        
+
         if (errCount === 0) {
           return {
             status: 'pass',
@@ -344,13 +350,15 @@ export class HealthChecker {
     const memoryUsage = process.memoryUsage();
     const memoryMB = Math.round(memoryUsage.rss / (1024 * 1024));
 
-    if (memoryMB > 1000) { // 1GB
+    if (memoryMB > 1000) {
+      // 1GB
       return {
         status: 'fail',
         message: 'Critical memory usage',
         data: { memoryMB }
       };
-    } else if (memoryMB > 500) { // 500MB
+    } else if (memoryMB > 500) {
+      // 500MB
       return {
         status: 'warn',
         message: 'High memory usage',
@@ -369,13 +377,15 @@ export class HealthChecker {
     const metrics = this.performanceMonitor.getMetrics();
     const errorRate = metrics.totalRequests > 0 ? metrics.totalErrors / metrics.totalRequests : 0;
 
-    if (errorRate > 0.2) { // 20%
+    if (errorRate > 0.2) {
+      // 20%
       return {
         status: 'fail',
         message: 'High error rate',
         data: { errorRate }
       };
-    } else if (errorRate > 0.1) { // 10%
+    } else if (errorRate > 0.1) {
+      // 10%
       return {
         status: 'warn',
         message: 'Elevated error rate',
@@ -393,8 +403,8 @@ export class HealthChecker {
   private async checkResponseTime(): Promise<HealthCheck> {
     const toolMetrics = this.performanceMonitor.getToolMetrics();
     const averageResponseTimes = Object.values(toolMetrics)
-      .map(m => m.averageResponseTime)
-      .filter(t => t > 0);
+      .map((m) => m.averageResponseTime)
+      .filter((t) => t > 0);
 
     if (averageResponseTimes.length === 0) {
       return {
@@ -404,15 +414,18 @@ export class HealthChecker {
       };
     }
 
-    const overallAverage = averageResponseTimes.reduce((a, b) => a + b, 0) / averageResponseTimes.length;
+    const overallAverage =
+      averageResponseTimes.reduce((a, b) => a + b, 0) / averageResponseTimes.length;
 
-    if (overallAverage > 5000) { // 5 seconds
+    if (overallAverage > 5000) {
+      // 5 seconds
       return {
         status: 'fail',
         message: 'Critical response times',
         data: { averageMs: Math.round(overallAverage) }
       };
-    } else if (overallAverage > 2000) { // 2 seconds
+    } else if (overallAverage > 2000) {
+      // 2 seconds
       return {
         status: 'warn',
         message: 'Slow response times',
@@ -443,7 +456,7 @@ export class HealthChecker {
 
   private addToHistory(entry: HealthHistoryEntry): void {
     this.healthHistory.push(entry);
-    
+
     // Limit history size
     if (this.healthHistory.length > this.maxHistorySize) {
       this.healthHistory = this.healthHistory.slice(-this.maxHistorySize);

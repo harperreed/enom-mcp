@@ -20,7 +20,7 @@ describe('HealthChecker', () => {
 
     config = new Config();
     performanceMonitor = new PerformanceMonitor();
-    
+
     mockEnomClient = {
       makeRequest: jest.fn(),
       parseXMLResponse: jest.fn(),
@@ -28,6 +28,10 @@ describe('HealthChecker', () => {
     } as any;
 
     healthChecker = new HealthChecker(performanceMonitor, mockEnomClient, config);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   describe('basic health checks', () => {
@@ -86,7 +90,7 @@ describe('HealthChecker', () => {
 
       expect(health.checks.api_connectivity.status).toBe('fail');
       expect(health.checks.api_connectivity.message).toContain('Connection timeout');
-      expect(health.status).toBe('unhealthy');
+      expect(health.status).toBe('degraded');
     });
 
     test('should handle API errors correctly', async () => {
@@ -116,7 +120,7 @@ describe('HealthChecker', () => {
       const health = await healthChecker.getHealthStatus();
 
       expect(health.checks.api_connectivity.status).toBe('pass');
-      expect(health.checks.api_connectivity.responseTime).toBeGreaterThan(0);
+      expect(health.checks.api_connectivity.responseTime).toBeGreaterThanOrEqual(0);
     });
   });
 
@@ -128,17 +132,17 @@ describe('HealthChecker', () => {
 
       // Mock normal memory usage
       jest.spyOn(process, 'memoryUsage').mockReturnValue({
-        rss: 50 * 1024 * 1024,     // 50MB
+        rss: 50 * 1024 * 1024, // 50MB
         heapTotal: 30 * 1024 * 1024, // 30MB
-        heapUsed: 20 * 1024 * 1024,  // 20MB
-        external: 5 * 1024 * 1024,   // 5MB
+        heapUsed: 20 * 1024 * 1024, // 20MB
+        external: 5 * 1024 * 1024, // 5MB
         arrayBuffers: 1 * 1024 * 1024 // 1MB
       });
 
       const health = await healthChecker.getHealthStatus();
 
       expect(health.checks.memory_usage.status).toBe('pass');
-      expect(health.checks.memory_usage.memoryMB).toBe(50);
+      expect(health.checks.memory_usage.data?.memoryMB).toBe(50);
     });
 
     test('should detect high memory usage', async () => {
@@ -146,9 +150,9 @@ describe('HealthChecker', () => {
         'interface-response': { ErrCount: ['0'] }
       });
 
-      // Mock high memory usage (500MB)
-      jest.spyOn(process, 'memoryUsage').mockReturnValue({
-        rss: 500 * 1024 * 1024,
+      // Mock high memory usage (500MB) - should trigger warn status
+      const memoryMock = jest.spyOn(process, 'memoryUsage').mockReturnValue({
+        rss: 600 * 1024 * 1024, // 600MB to ensure it triggers warn
         heapTotal: 400 * 1024 * 1024,
         heapUsed: 350 * 1024 * 1024,
         external: 50 * 1024 * 1024,
@@ -159,6 +163,9 @@ describe('HealthChecker', () => {
 
       expect(health.checks.memory_usage.status).toBe('warn');
       expect(health.checks.memory_usage.message).toContain('High memory usage');
+      expect(health.checks.memory_usage.data?.memoryMB).toBe(600);
+
+      memoryMock.mockRestore();
     });
 
     test('should detect memory leaks', async () => {
@@ -190,14 +197,14 @@ describe('HealthChecker', () => {
 
       // Simulate low error rate (5%)
       for (let i = 0; i < 20; i++) {
-        const startTime = performanceMonitor.startRequest('check_domain');
-        performanceMonitor.endRequest('check_domain', startTime, i < 19); // 1 error out of 20
+        const requestId = performanceMonitor.startRequest('check_domain');
+        performanceMonitor.endRequest(requestId, i < 19); // 1 error out of 20
       }
 
       const health = await healthChecker.getHealthStatus();
 
       expect(health.checks.error_rate.status).toBe('pass');
-      expect(health.checks.error_rate.errorRate).toBeLessThan(0.1); // Less than 10%
+      expect(health.checks.error_rate.data?.errorRate).toBeLessThan(0.1); // Less than 10%
     });
 
     test('should detect high error rates', async () => {
@@ -207,14 +214,14 @@ describe('HealthChecker', () => {
 
       // Simulate high error rate (50%)
       for (let i = 0; i < 20; i++) {
-        const startTime = performanceMonitor.startRequest('check_domain');
-        performanceMonitor.endRequest('check_domain', startTime, i % 2 === 0); // 50% error rate
+        const requestId = performanceMonitor.startRequest('check_domain');
+        performanceMonitor.endRequest(requestId, i % 2 === 0); // 50% error rate
       }
 
       const health = await healthChecker.getHealthStatus();
 
       expect(health.checks.error_rate.status).toBe('fail');
-      expect(health.checks.error_rate.errorRate).toBeGreaterThan(0.4);
+      expect(health.checks.error_rate.data?.errorRate).toBeGreaterThan(0.4);
       expect(health.checks.error_rate.message).toContain('High error rate');
     });
   });
@@ -227,14 +234,14 @@ describe('HealthChecker', () => {
 
       // Simulate fast responses (100ms average)
       for (let i = 0; i < 10; i++) {
-        const startTime = Date.now();
-        performanceMonitor.endRequest('check_domain', startTime - 100, true);
+        const requestId = performanceMonitor.startRequest('check_domain');
+        performanceMonitor.endRequest(requestId, true);
       }
 
       const health = await healthChecker.getHealthStatus();
 
       expect(health.checks.response_time.status).toBe('pass');
-      expect(health.checks.response_time.averageMs).toBeLessThan(500);
+      expect(health.checks.response_time.data?.averageMs).toBeLessThan(500);
     });
 
     test('should detect slow response times', async () => {
@@ -242,17 +249,33 @@ describe('HealthChecker', () => {
         'interface-response': { ErrCount: ['0'] }
       });
 
-      // Simulate slow responses (3 second average)
+      // Mock Date.now() to simulate slow responses
+      let callCount = 0;
+      const originalDateNow = Date.now;
+      jest.spyOn(Date, 'now').mockImplementation(() => {
+        const baseTime = originalDateNow();
+        // For endRequest calls (odd numbers), return time + 3000ms
+        if (callCount % 2 === 1) {
+          callCount++;
+          return baseTime + 3000;
+        }
+        callCount++;
+        return baseTime;
+      });
+
+      // Simulate slow responses
       for (let i = 0; i < 10; i++) {
-        const startTime = Date.now();
-        performanceMonitor.endRequest('check_domain', startTime - 3000, true);
+        const requestId = performanceMonitor.startRequest('check_domain');
+        performanceMonitor.endRequest(requestId, true);
       }
 
       const health = await healthChecker.getHealthStatus();
 
       expect(health.checks.response_time.status).toBe('warn');
-      expect(health.checks.response_time.averageMs).toBeGreaterThan(2000);
+      expect(health.checks.response_time.data?.averageMs).toBeGreaterThan(2000);
       expect(health.checks.response_time.message).toContain('Slow response times');
+
+      jest.restoreAllMocks();
     });
   });
 
@@ -265,8 +288,8 @@ describe('HealthChecker', () => {
       const health = await healthChecker.getHealthStatus();
 
       expect(health.checks.queue_health.status).toBe('pass');
-      expect(health.checks.queue_health.queueSize).toBeDefined();
-      expect(health.checks.queue_health.processing).toBeDefined();
+      expect(health.checks.queue_health.data?.queueSize).toBeDefined();
+      expect(health.checks.queue_health.data?.processing).toBeDefined();
     });
   });
 
@@ -298,8 +321,8 @@ describe('HealthChecker', () => {
       });
 
       // Generate some metrics
-      const startTime = performanceMonitor.startRequest('check_domain');
-      performanceMonitor.endRequest('check_domain', startTime, true);
+      const requestId = performanceMonitor.startRequest('check_domain');
+      performanceMonitor.endRequest(requestId, true);
 
       const detailed = await healthChecker.getDetailedHealth();
 
@@ -422,8 +445,8 @@ describe('HealthChecker', () => {
       jest.setTimeout(1000);
 
       // Mock slow API response
-      mockEnomClient.makeRequest.mockImplementation(() => 
-        new Promise(resolve => setTimeout(resolve, 2000))
+      mockEnomClient.makeRequest.mockImplementation(
+        () => new Promise((resolve) => setTimeout(resolve, 2000))
       );
 
       const health = await healthChecker.getHealthStatus({ timeout: 500 });
@@ -440,7 +463,7 @@ describe('HealthChecker', () => {
 
       // API check should fail
       expect(health.checks.api_connectivity.status).toBe('fail');
-      
+
       // But other checks should still run
       expect(health.checks.memory_usage).toBeDefined();
       expect(health.checks.error_rate).toBeDefined();

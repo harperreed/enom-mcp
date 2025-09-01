@@ -43,7 +43,7 @@ export class RequestQueue {
       ...config
     };
     this.performanceMonitor = performanceMonitor;
-    
+
     this.stats = {
       queued: 0,
       processing: 0,
@@ -122,7 +122,9 @@ export class RequestQueue {
       }
 
       // Get next request from queue
-      const request = this.queue.shift() as (QueuedRequest & { resolve: any; reject: any }) | undefined;
+      const request = this.queue.shift() as
+        | (QueuedRequest & { resolve: any; reject: any })
+        | undefined;
       if (!request) {
         return;
       }
@@ -138,12 +140,12 @@ export class RequestQueue {
       try {
         // Execute the request
         const result = await request.execute();
-        
+
         // Update stats
         this.stats.processed++;
         this.updateAverageWaitTime(waitTime);
         this.performanceMonitor.recordQueueProcessed(waitTime);
-        
+
         // Resolve the promise
         request.resolve(result);
       } catch (error) {
@@ -153,7 +155,7 @@ export class RequestQueue {
         // Remove from processing set
         this.processing.delete(request.id);
         this.stats.processing = this.processing.size;
-        
+
         // Update performance monitor
         this.performanceMonitor.updateQueueSize(this.queue.length);
       }
@@ -163,7 +165,7 @@ export class RequestQueue {
     this.processingInterval = setInterval(() => {
       // Process as many requests as we can up to the concurrent limit
       while (this.processing.size < this.config.maxConcurrent && this.queue.length > 0) {
-        processNext().catch(error => {
+        processNext().catch((error) => {
           console.error('Error in request processing:', error);
         });
       }
@@ -182,7 +184,7 @@ export class RequestQueue {
   clear(): void {
     // Reject all pending requests to prevent memory leaks
     const rejectedRequests = this.queue as (QueuedRequest & { reject: any })[];
-    rejectedRequests.forEach(request => {
+    rejectedRequests.forEach((request) => {
       if (request.reject) {
         try {
           request.reject(new Error('Queue cleared'));
@@ -207,11 +209,15 @@ export class RequestQueue {
 
     // Wait for all processing requests to complete
     while (this.processing.size > 0) {
-      await new Promise(resolve => setTimeout(resolve, 10));
+      await new Promise((resolve) => setTimeout(resolve, 10));
     }
 
     // Clear remaining queue
     this.clear();
+  }
+
+  async destroy(): Promise<void> {
+    await this.stop();
   }
 
   // Get queue priority for a tool
@@ -222,7 +228,7 @@ export class RequestQueue {
   // Get current queue snapshot for monitoring
   getQueueSnapshot(): Array<{ id: string; toolName: string; priority: number; waitTime: number }> {
     const now = Date.now();
-    return this.queue.map(request => ({
+    return this.queue.map((request) => ({
       id: request.id,
       toolName: request.toolName,
       priority: request.priority,
@@ -234,16 +240,18 @@ export class RequestQueue {
   isHealthy(): boolean {
     const queueUtilization = this.queue.length / this.config.maxQueueSize;
     const processingUtilization = this.processing.size / this.config.maxConcurrent;
-    
+
     // Consider unhealthy if queue is >90% full or processing is backed up
-    return queueUtilization < 0.9 && processingUtilization < 1.0 && this.stats.averageWaitTime < 5000;
+    return (
+      queueUtilization < 0.9 && processingUtilization < 1.0 && this.stats.averageWaitTime < 5000
+    );
   }
 
   // Get detailed queue health info
   getHealthInfo() {
     const queueUtilization = this.queue.length / this.config.maxQueueSize;
     const processingUtilization = this.processing.size / this.config.maxConcurrent;
-    
+
     return {
       healthy: this.isHealthy(),
       queueUtilization,
@@ -256,23 +264,27 @@ export class RequestQueue {
 
   private getRecommendations(queueUtil: number, processUtil: number): string[] {
     const recommendations: string[] = [];
-    
+
     if (queueUtil > 0.8) {
-      recommendations.push('Queue utilization high - consider increasing maxConcurrent or reducing request load');
+      recommendations.push(
+        'Queue utilization high - consider increasing maxConcurrent or reducing request load'
+      );
     }
-    
+
     if (processUtil > 0.9) {
       recommendations.push('Processing capacity nearly maxed - consider increasing maxConcurrent');
     }
-    
+
     if (this.stats.averageWaitTime > 2000) {
-      recommendations.push('High average wait times - consider optimizing request processing or increasing capacity');
+      recommendations.push(
+        'High average wait times - consider optimizing request processing or increasing capacity'
+      );
     }
-    
+
     if (this.stats.errors > this.stats.processed * 0.1) {
       recommendations.push('High error rate - investigate request processing issues');
     }
-    
+
     return recommendations;
   }
 }
